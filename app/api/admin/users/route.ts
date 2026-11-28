@@ -1,6 +1,8 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 
+const PROTECTED_ADMIN_USER_ID = "e31a5957-a68f-44db-aef9-fc45b2c81fdb";
+
 function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status });
 }
@@ -146,6 +148,9 @@ export async function PATCH(request: NextRequest) {
     const role = String(body.role || "").toLowerCase();
     if (!userId) return json({ success: false, message: "Missing userId." }, 400);
     if (!["admin", "farmer", "buyer"].includes(role)) return json({ success: false, message: "Invalid role." }, 400);
+    if (userId === PROTECTED_ADMIN_USER_ID) {
+      return json({ success: false, message: "This administrator account is protected and its role cannot be changed." }, 403);
+    }
 
     const { data, error } = await context.client
       .from("users")
@@ -168,6 +173,9 @@ export async function DELETE(request: NextRequest) {
     const { client, userId: adminId } = context;
     const targetId = new URL(request.url).searchParams.get("userId");
     if (!targetId) return json({ success: false, message: "Missing userId." }, 400);
+    if (targetId === PROTECTED_ADMIN_USER_ID) {
+      return json({ success: false, message: "This administrator account is protected and cannot be deleted." }, 403);
+    }
     if (targetId === adminId) {
       return json({ success: false, message: "You cannot delete the admin account you are currently using." }, 400);
     }

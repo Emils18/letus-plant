@@ -58,6 +58,8 @@ type UserItem = {
 };
 
 const USER_ROLES = ["admin", "farmer", "buyer"] as const;
+const PROTECTED_ADMIN_USER_ID =
+  "e31a5957-a68f-44db-aef9-fc45b2c81fdb";
 
 // ============================================================
 // HELPERS
@@ -1044,6 +1046,8 @@ export default function AdminDashboardPage() {
                       user.role || "buyer"
                     ).toLowerCase();
                   const legacyDeleted = normalizedRole === "deleted" || user.email.toLowerCase().startsWith("deleted_");
+                  const isProtectedAdmin =
+                    user.id === PROTECTED_ADMIN_USER_ID;
 
                   return (
                     <div
@@ -1084,7 +1088,7 @@ export default function AdminDashboardPage() {
                         </div>
 
                         <div className="flex flex-wrap gap-2">
-                          {!legacyDeleted && USER_ROLES.map(
+                          {!legacyDeleted && !isProtectedAdmin && USER_ROLES.map(
                             (role) => (
                               <button
                                 key={role}
@@ -1110,22 +1114,28 @@ export default function AdminDashboardPage() {
                             )
                           )}
 
-                          <button
-                            onClick={() =>
-                              handleDeleteUser(
-                                user.id,
-                                user.email
-                              )
-                            }
-                            disabled={
-                              deletingUser === user.id
-                            }
-                            className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-black text-red-300 transition hover:bg-red-500 hover:text-white disabled:opacity-40 sm:rounded-2xl sm:px-4 sm:text-sm"
-                          >
-                            {deletingUser === user.id
-                              ? "Deleting..."
-                              : legacyDeleted ? "Purge leftover" : "Delete"}
-                          </button>
+                          {isProtectedAdmin ? (
+                            <span className="rounded-xl border border-[#5DBB63]/20 bg-[#5DBB63]/10 px-3 py-2 text-xs font-black text-[#5DBB63] sm:rounded-2xl sm:px-4 sm:text-sm">
+                              Protected admin
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() =>
+                                handleDeleteUser(
+                                  user.id,
+                                  user.email
+                                )
+                              }
+                              disabled={
+                                deletingUser === user.id
+                              }
+                              className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-black text-red-300 transition hover:bg-red-500 hover:text-white disabled:opacity-40 sm:rounded-2xl sm:px-4 sm:text-sm"
+                            >
+                              {deletingUser === user.id
+                                ? "Deleting..."
+                                : legacyDeleted ? "Purge leftover" : "Delete"}
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
