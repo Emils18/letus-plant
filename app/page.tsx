@@ -231,7 +231,10 @@ function formatWeatherTime(value?: string | null) {
 
 function statusTone(status?: string | null) {
   const value = String(status || "").toLowerCase();
-  if (value.includes("completed") || value.includes("delivered") || value.includes("paid") || value.includes("received") || value.includes("available")) {
+  if (value.includes("unavailable") || value.includes("out of stock")) {
+    return "border-red-200 bg-red-50 text-red-700";
+  }
+  if (/\b(?:completed|delivered|paid|received|available)\b/.test(value)) {
     return "border-green-200 bg-green-50 text-green-700";
   }
   if (value.includes("cancel") || value.includes("rejected")) {
