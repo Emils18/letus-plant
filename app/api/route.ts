@@ -48,6 +48,12 @@ export async function GET(request: NextRequest) {
         .maybeSingle();
       if (orderError) throw orderError;
       if (!order || order.payment_method !== "GCash") return json({ success: false, message: "GCash details are unavailable for this order." }, 404);
+      if (searchParams.get("checkAcceptance") === "1") {
+        return json({
+          success: true,
+          accepted: Boolean(order.gcash_accepted_at) && String(order.status).toLowerCase() === "pending",
+        });
+      }
       if (!order.gcash_accepted_at || String(order.status).toLowerCase() !== "pending") {
         return json({ success: false, message: "The farmer must accept this order before payment details are available." }, 409);
       }
