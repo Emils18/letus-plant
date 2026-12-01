@@ -131,10 +131,10 @@ export async function POST(request: NextRequest) {
         address,
         city,
         postalCode,
+        paymentMethod,
         deliveryMethod,
         items,
       } = body;
-      const agreedPaymentMethod = "To be agreed in person";
 
       const accessToken = getBearerToken(request);
 
@@ -199,6 +199,7 @@ export async function POST(request: NextRequest) {
         !fullName ||
         !email ||
         !phone ||
+        !paymentMethod ||
         !deliveryMethod ||
         !Array.isArray(items) ||
         items.length === 0
@@ -218,6 +219,17 @@ export async function POST(request: NextRequest) {
             success: false,
             message: "Invalid delivery method.",
           },
+          400
+        );
+      }
+
+      const validPaymentMethod =
+        (deliveryMethod === "Delivery" && paymentMethod === "Cash on Delivery") ||
+        (deliveryMethod === "Pickup" && paymentMethod === "Cash on Pickup");
+
+      if (!validPaymentMethod) {
+        return json(
+          { success: false, message: "Choose the cash payment method that matches your delivery option." },
           400
         );
       }
@@ -271,7 +283,7 @@ export async function POST(request: NextRequest) {
           shipping_address: address,
           city,
           postal_code: postalCode,
-          payment_method: agreedPaymentMethod,
+          payment_method: paymentMethod,
           delivery_method: deliveryMethod,
         },
         p_items: Array.from(requestedQuantities, ([product_id, quantity]) => ({ product_id, quantity })),

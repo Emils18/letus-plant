@@ -267,7 +267,7 @@ export default function HomePage() {
   const [authLoading, setAuthLoading] = useState(false);
   const [account, setAccount] = useState<AccountUser | null>(null);
   const [checkoutForm, setCheckoutForm] = useState({
-    fullName: "", email: "", phone: "", address: "", city: "", postalCode: "", paymentMethod: "To be agreed in person", deliveryMethod: "Delivery",
+    fullName: "", email: "", phone: "", address: "", city: "", postalCode: "", paymentMethod: "Cash on Delivery", deliveryMethod: "Delivery",
   });
   const [authForm, setAuthForm] = useState({ name: "", email: "", password: "" });
   const [message, setMessage] = useState("");
@@ -1354,7 +1354,7 @@ async function cleanupDeletedProductImages(product: FarmerProduct, farmerId: str
     setCheckoutForm((previous) => ({
       ...previous,
       deliveryMethod: method,
-      paymentMethod: "To be agreed in person",
+      paymentMethod: method === "Delivery" ? "Cash on Delivery" : "Cash on Pickup",
     }));
   }
 
@@ -2434,7 +2434,13 @@ const renderHome = () => (
             )}
 
             <div className="mt-6">
-              <p className="rounded-2xl bg-green-50 px-5 py-4 text-sm font-bold text-[#2F6B3B]">Payment will be agreed directly with the farmer in person.</p>
+              <p className="mb-3 text-xs font-black uppercase tracking-[2px] text-gray-500">Payment Method</p>
+              <div className="rounded-2xl border border-[#2F6B3B] bg-green-50 px-5 py-4">
+                <p className="text-sm font-black text-[#2F6B3B]">{checkoutForm.paymentMethod}</p>
+                <p className="mt-1 text-xs font-medium text-gray-600">
+                  {checkoutForm.deliveryMethod === "Delivery" ? "Pay the farmer in cash when your order is delivered." : "Pay the farmer in cash when you pick up your order."}
+                </p>
+              </div>
             </div>
           </div>
         </div>
@@ -2445,7 +2451,7 @@ const renderHome = () => (
             <div className="flex justify-between text-sm text-gray-500"><span>Subtotal</span><span className="font-bold text-gray-900">₱{formatMoney(subtotal)}</span></div>
             <div className="flex justify-between text-sm text-gray-500"><span>Shipping</span><span className="font-bold text-gray-900">₱{formatMoney(shipping)}</span></div>
             <div className="flex justify-between text-sm text-gray-500"><span>Delivery Method</span><span className="font-bold text-gray-900">{checkoutForm.deliveryMethod}</span></div>
-            <div className="flex justify-between text-sm text-gray-500"><span>Payment</span><span className="font-bold text-gray-900">Agree in person</span></div>
+            <div className="flex justify-between text-sm text-gray-500"><span>Payment</span><span className="font-bold text-gray-900">{checkoutForm.paymentMethod}</span></div>
             <div className="border-t border-gray-100 pt-4">
               <div className="flex items-end justify-between">
                 <span className="font-black text-gray-900">Total</span>
