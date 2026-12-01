@@ -2335,6 +2335,16 @@ const renderFarmerSellForm = () => {
                             {isSaving ? "Updating…" : action.label}
                           </button>
                         )}
+                        {action && order.payment_method === "GCash" && order.payment_status !== "Paid" && (
+                          <button
+                            type="button"
+                            disabled
+                            title="Confirm GCash receipt first to unlock this order step."
+                            className="mt-4 w-full cursor-not-allowed rounded-full border border-amber-200 bg-amber-50 px-5 py-3 text-sm font-black text-amber-800"
+                          >
+                            {action.label} — after payment confirmation
+                          </button>
+                        )}
                         {status.toLowerCase() === "shipped" && !proofUrl && (
                           <div className="mt-4 space-y-3">
                             <label className="block text-sm font-bold text-[#1E2A1F]" htmlFor={`delivery-proof-${order.id}`}>Delivery photo</label>
