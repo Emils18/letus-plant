@@ -486,7 +486,7 @@ const [sellForm, setSellForm] = useState({
         filter: `${ownerColumn}=eq.${account.id}`,
       }, () => void refreshOrderRows())
       .subscribe();
-    const timer = window.setInterval(() => void refreshOrderRows(), 15000);
+    const timer = window.setInterval(() => void refreshOrderRows(), 5000);
     return () => {
       active = false;
       window.clearInterval(timer);
@@ -740,10 +740,10 @@ const [sellForm, setSellForm] = useState({
         body: JSON.stringify({ orderId }),
       });
       const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.message || "Could not update GCash payment.");
+      if (!response.ok || !result.success) throw new Error(result.error || result.message || "Could not update GCash payment.");
       if (account?.role === "buyer") await loadOrders();
       if (account?.role === "farmer") await refreshFarmerOrders(account.id);
-      showNotification(action === "buyer-mark-gcash-sent" ? "Farmer notified. Waiting for payment confirmation." : "GCash receipt confirmed.");
+      showNotification(action === "buyer-mark-gcash-sent" ? "Farmer notified. Waiting for payment confirmation." : "Payment confirmed. Order status moved to Confirmed.");
     } catch (error) {
       showNotification(error instanceof Error ? error.message : "Could not update GCash payment.");
     } finally { setPaymentActionOrderId(""); }

@@ -215,7 +215,25 @@ export async function POST(request: NextRequest) {
           }
         }
       }
-      return json({ success: true, paymentStatus: type === "buyer-mark-gcash-sent" ? "Awaiting Farmer Confirmation" : type === "farmer-confirm-gcash" ? "Paid" : undefined, cancelled: type === "buyer-cancel-unpaid-order" });
+      if (type === "farmer-confirm-gcash") {
+        const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        if (key) {
+          const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false, autoRefreshToken: false } });
+          const { data: order } = await admin.from("orders").select("user_id, order_code").eq("id", String(body.orderId || "")).eq("farmer_id", user.id).maybeSingle();
+          if (order?.user_id) {
+            const { error: notificationError } = await admin.from("notifications").insert({
+              user_id: order.user_id,
+              order_id: String(body.orderId || ""),
+              title: "GCash Payment Confirmed",
+              message: `The farmer confirmed payment for order ${order.order_code || body.orderId}. Your order is now Confirmed and being processed.`,
+              type: "delivery_update",
+              is_read: false,
+            });
+            if (notificationError) console.error("GCASH CONFIRMATION NOTIFICATION FAILED:", notificationError.message);
+          }
+        }
+      }
+      return json({ success: true, paymentStatus: type === "buyer-mark-gcash-sent" ? "Awaiting Farmer Confirmation" : type === "farmer-confirm-gcash" ? "Paid" : undefined, orderStatus: type === "farmer-confirm-gcash" ? "Confirmed" : undefined, cancelled: type === "buyer-cancel-unpaid-order" });
     }
 
     if (type === "create-order") {
