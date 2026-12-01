@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { useScanFilters } from "@/app/components/scan-filters";
+import { downloadScanCsv, downloadScanExcel, type ScanExportRecord } from "@/lib/scan-log-export";
 import { completeSignOut } from "@/lib/clear-auth";
 
 // ============================================================
@@ -281,9 +283,10 @@ export default function AdminDashboardPage() {
     useState<UserItem[]>([]);
 
   const [
-    diagnosticLogs,
+    allDiagnosticLogs,
     setDiagnosticLogs,
   ] = useState<DiagnosticLog[]>([]);
+  const { records: diagnosticLogs, controls: scanFilters } = useScanFilters(allDiagnosticLogs);
 
   const [loading, setLoading] =
     useState(true);
@@ -1170,11 +1173,14 @@ export default function AdminDashboardPage() {
                 weather conditions, and captured
                 images.
               </p>
+              {scanFilters}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button type="button" disabled={!diagnosticLogs.length} onClick={() => downloadScanCsv(diagnosticLogs as ScanExportRecord[], "greenguard-admin-scan-logs")} className="min-h-11 rounded-xl border border-[#5DBB63]/30 px-4 text-xs font-bold text-[#8bd58e] disabled:opacity-40">Download CSV</button>
+              <button type="button" disabled={!diagnosticLogs.length} onClick={() => downloadScanExcel(diagnosticLogs as ScanExportRecord[], "greenguard-admin-scan-logs")} className="min-h-11 rounded-xl bg-[#276f3a] px-4 text-xs font-bold text-white disabled:opacity-40">Download Excel (.xlsx)</button>
               <div className="rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-xs font-mono text-white/60">
-                {diagnosticLogs.length} total
+                {diagnosticLogs.length} of {allDiagnosticLogs.length} total
               </div>
 
               {!showAllDiagnostics &&

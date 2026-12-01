@@ -7,6 +7,8 @@ import { supabase } from "@/lib/supabase";
 import { scanClass, scanConfidencePercent, scanPathogen, type ScanRecord } from "@/lib/scan-guidance";
 
 import { ScanReportDetails } from "@/app/components/scan-report-details";
+import { useScanFilters } from "@/app/components/scan-filters";
+import { downloadScanCsv, downloadScanExcel, type ScanExportRecord } from "@/lib/scan-log-export";
 
 type HealthLog = ScanRecord & {
   id: string;
@@ -45,6 +47,11 @@ const isHealthy = (log: HealthLog) => scanClass(disease(log)) === "healthy";
 
 const confidenceValues = (records: HealthLog[]) => records.map((log) => scanConfidencePercent(log.confidence_score ?? log.confidence)).filter((value): value is number => value !== null);
 
+const exportButtons = (records: HealthLog[], filename: string) => <div className="flex flex-wrap gap-2">
+  <button type="button" onClick={() => downloadScanCsv(records as ScanExportRecord[], filename)} className="min-h-11 rounded-xl border border-emerald-900/20 bg-white px-4 font-bold text-emerald-900">Download CSV</button>
+  <button type="button" onClick={() => downloadScanExcel(records as ScanExportRecord[], filename)} className="min-h-11 rounded-xl bg-emerald-800 px-4 font-bold text-white">Download Excel (.xlsx)</button>
+</div>;
+
 const averageConfidence = (records: HealthLog[]) => {
   const values = confidenceValues(records);
 
@@ -74,7 +81,9 @@ function ScanCard({ log, index }: {
 
 }
 export default function HealthLogsPage() {
-  const [logs, setLogs] = useState<HealthLog[]>([]);
+  const [allLogs, setAllLogs] = useState<HealthLog[]>([]);
+
+  const { records: logs, controls: scanFilters } = useScanFilters(allLogs);
 
   const [sessions, setSessions] = useState<ScanSession[]>([]);
 
@@ -98,19 +107,31 @@ export default function HealthLogsPage() {
 
       if(!user) throw new Error("Please log in to view your saved health reports.");
 
-      const [logsResult, sessionsResult] = await Promise.all([supabase.from("diagnostic_logs").select("*").eq("user_id", user.id).order("created_at", { ascending: false }), supabase.from("scan_sessions").select("id, started_at, completed_at, status").eq("user_id", user.id).order("started_at", { ascending: false }),]);
+      async function fetchPages<T>(query: (start: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) {
+        const rows: T[] = [];
+        for (let start = 0; ; start += 250) {
+          const { data, error } = await query(start);
+          if (error) throw new Error(error.message);
+          rows.push(...(data || []));
+          if (!data || data.length < 250) return rows;
+        }
+      }
 
-      if(logsResult.error) throw new Error(logsResult.error.message);
-
-      if(sessionsResult.error) throw new Error(sessionsResult.error.message);
+      const [savedLogs, savedSessions] = await Promise.all([
+        fetchPages<HealthLog>((start) => supabase.from("diagnostic_logs").select("*")
+          .eq("user_id", user.id).order("created_at", { ascending: false })
+          .order("id", { ascending: false }).range(start, start + 249)),
+        fetchPages<ScanSession>((start) => supabase.from("scan_sessions")
+          .select("id, started_at, completed_at, status").eq("user_id", user.id)
+          .order("started_at", { ascending: false }).order("id", { ascending: false })
+          .range(start, start + 249)),
+      ]);
 
       const unique = new Map<string, HealthLog>();
-
-      for(const item of(logsResult.data || []) as HealthLog[]) unique.set(String(item.id), item);
-
-      setLogs([...unique.values()].sort((a, b) => Date.parse(b.captured_at || b.created_at || "") - Date.parse(a.captured_at || a.created_at || "")));
-
-      setSessions((sessionsResult.data || []) as ScanSession[]);
+      for (const item of savedLogs) unique.set(String(item.id), item);
+      setAllLogs([...unique.values()].sort((a, b) =>
+        Date.parse(b.captured_at || b.created_at || "") - Date.parse(a.captured_at || a.created_at || "")));
+      setSessions(savedSessions);
 
     } catch(err) {
       setError(err instanceof Error ? err.message : "Could not load saved reports.");
@@ -125,6 +146,8 @@ export default function HealthLogsPage() {
     void load();
 
   }, [load]);
+
+  const latestSavedScan = allLogs[0] ?? null;
 
   const healthyCount = useMemo(() => logs.filter(isHealthy).length, [logs]);
 
@@ -197,7 +220,15 @@ export default function HealthLogsPage() {
           <h2 className="mt-1 text-3xl font-black">Overall Health Report</h2>
         </div>
         <span className="rounded-full bg-emerald-100 px-4 py-2 font-extrabold text-emerald-900">{logs.length} scanned</span>
-      </div>          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      </div>
+      <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4" aria-live="polite">
+        <p className="font-bold text-emerald-900">Latest saved scan</p>
+        {latestSavedScan
+          ? <p className="mt-1 text-slate-700">{disease(latestSavedScan)} · {textDate(latestSavedScan.captured_at || latestSavedScan.created_at)}</p>
+          : <p className="mt-1 text-slate-700">No saved scans yet.</p>}
+      </div>
+      <div className="mt-5">{exportButtons(logs, "greenguard-overall-scan-logs")}</div>
+      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Metric label="Healthy lettuce" value={`${healthyCount}`} note={`${progress(healthyCount).toFixed(1)}% of scans`} />
         <Metric label="Unhealthy / at risk" value={`${atRiskCount}`} note={`${progress(atRiskCount).toFixed(1)}% of scans`} tone="amber" />
         <Metric label="Average AI confidence" value={averageConfidence(logs)} note="Valid saved confidence values" />
