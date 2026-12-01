@@ -29,6 +29,37 @@ export async function GET(request: NextRequest) {
   const userId = searchParams.get("userId");
 
   try {
+    if (type === "gcash-payment-details") {
+      const token = getBearerToken(request);
+      if (!token) return json({ success: false, message: "Sign in to view payment details." }, 401);
+      const buyerClient = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      });
+      const { data: { user }, error: authError } = await buyerClient.auth.getUser(token);
+      if (authError || !user) return json({ success: false, message: "Your session expired. Sign in again." }, 401);
+      const { data: profile, error: profileError } = await buyerClient.from("users").select("role").eq("id", user.id).maybeSingle();
+      if (profileError) throw profileError;
+      if (String(profile?.role || "").toLowerCase() !== "buyer") return json({ success: false, message: "Only buyers can view these details." }, 403);
+      const { data: order, error: orderError } = await buyerClient.from("orders")
+        .select("id, user_id, farmer_id, payment_method, payment_status, total_amount")
+        .eq("id", new URL(request.url).searchParams.get("orderId") || "")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (orderError) throw orderError;
+      if (!order || order.payment_method !== "GCash") return json({ success: false, message: "GCash details are unavailable for this order." }, 404);
+      const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (!key) return json({ success: false, message: "GCash is not configured." }, 503);
+      const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data: farmer, error: farmerError } = await admin.from("users")
+        .select("full_name, role, gcash_number, gcash_qr_data_url").eq("id", order.farmer_id).maybeSingle();
+      if (farmerError) throw farmerError;
+      if (!farmer || String(farmer.role).toLowerCase() !== "farmer" || !farmer.gcash_number || !farmer.gcash_qr_data_url) {
+        return json({ success: false, message: "This farmer has not set up GCash yet." }, 409);
+      }
+      return json({ success: true, data: { farmerName: farmer.full_name || "Farmer", number: farmer.gcash_number, qr: farmer.gcash_qr_data_url, amount: Number(order.total_amount || 0), paymentStatus: order.payment_status || "Unpaid" } });
+    }
+
     if (type === "products") {
       const { data, error } = await supabase
         .from("products")
@@ -122,6 +153,44 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
+
+    if (type === "save-farmer-gcash" || type === "buyer-mark-gcash-sent" || type === "farmer-confirm-gcash") {
+      const token = getBearerToken(request);
+      if (!token) return json({ success: false, message: "Sign in to continue." }, 401);
+      const actor = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      });
+      const { data: { user }, error: authError } = await actor.auth.getUser(token);
+      if (authError || !user) return json({ success: false, message: "Your session expired. Sign in again." }, 401);
+      const { data: profile, error: profileError } = await actor.from("users").select("role").eq("id", user.id).maybeSingle();
+      if (profileError) throw profileError;
+      const role = String(profile?.role || "").toLowerCase();
+
+      if (type === "save-farmer-gcash") {
+        if (role !== "farmer") return json({ success: false, message: "Only farmer accounts can save GCash details." }, 403);
+        const number = String(body.number || "").replace(/[\s-]/g, "");
+        const qr = String(body.qr || "");
+        if (!/^(09\d{9}|\+639\d{9})$/.test(number)) return json({ success: false, message: "Enter a valid Philippine GCash number." }, 400);
+        if (!/^data:image\/(png|jpeg|webp);base64,/.test(qr) || qr.length > 420000) return json({ success: false, message: "Use a PNG, JPG, or WEBP QR image under 300 KB." }, 400);
+        const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        if (!key) return json({ success: false, message: "Farmer GCash settings are not configured." }, 503);
+        const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { error } = await admin.from("users").update({ gcash_number: number, gcash_qr_data_url: qr }).eq("id", user.id);
+        if (error) throw error;
+        return json({ success: true });
+      }
+
+      const buyerAction = type === "buyer-mark-gcash-sent";
+      if (role !== (buyerAction ? "buyer" : "farmer")) return json({ success: false, message: "This account cannot update that payment." }, 403);
+      const { data: changed, error } = await actor.rpc(
+        buyerAction ? "buyer_mark_gcash_sent" : "farmer_confirm_gcash_received",
+        { p_order_id: String(body.orderId || "") },
+      );
+      if (error) throw error;
+      if (!changed) return json({ success: false, message: buyerAction ? "This order is not awaiting your payment update." : "Verify the transfer in GCash before confirming receipt." }, 409);
+      return json({ success: true, paymentStatus: buyerAction ? "Awaiting Farmer Confirmation" : "Paid" });
+    }
 
     if (type === "create-order") {
       const {
@@ -223,13 +292,13 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const validPaymentMethod =
+      const validPaymentMethod = paymentMethod === "GCash" ||
         (deliveryMethod === "Delivery" && paymentMethod === "Cash on Delivery") ||
         (deliveryMethod === "Pickup" && paymentMethod === "Cash on Pickup");
 
       if (!validPaymentMethod) {
         return json(
-          { success: false, message: "Choose the cash payment method that matches your delivery option." },
+          { success: false, message: "Choose GCash or the cash method that matches your delivery option." },
           400
         );
       }
@@ -273,6 +342,22 @@ export async function POST(request: NextRequest) {
           productId,
           (requestedQuantities.get(productId) || 0) + quantity
         );
+      }
+
+      if (paymentMethod === "GCash") {
+        const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        if (!key) return json({ success: false, message: "GCash checkout is not configured." }, 503);
+        const ids = Array.from(requestedQuantities.keys());
+        const { data: products, error: productsError } = await buyerClient.from("products").select("farmer_id").in("id", ids);
+        if (productsError) throw productsError;
+        const farmers = Array.from(new Set((products || []).map((row) => String(row.farmer_id || "")).filter(Boolean)));
+        if (farmers.length !== 1) return json({ success: false, message: "Checkout one farmer's products at a time for GCash." }, 409);
+        const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data: farmer, error: farmerError } = await admin.from("users").select("role, gcash_number, gcash_qr_data_url").eq("id", farmers[0]).maybeSingle();
+        if (farmerError) throw farmerError;
+        if (!farmer || String(farmer.role).toLowerCase() !== "farmer" || !farmer.gcash_number || !farmer.gcash_qr_data_url) {
+          return json({ success: false, message: "This farmer has not set up GCash yet. Choose cash or contact the farmer." }, 409);
+        }
       }
 
       const { data: placedOrders, error: orderError } = await buyerClient.rpc("place_marketplace_order", {

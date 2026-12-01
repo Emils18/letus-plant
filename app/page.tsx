@@ -62,7 +62,7 @@ type AccountUser = {
   role: UserRole;
 };
 
-type FarmerToolTab = "sell" | "listings" | "health" | "orders";
+type FarmerToolTab = "sell" | "listings" | "health" | "orders" | "payment";
 
 type FarmerProduct = {
   id: number | string;
@@ -93,6 +93,7 @@ type FarmerOrder = {
   status?: string | null;
   delivery_status?: string | null;
   payment_status?: string | null;
+  payment_method?: string | null;
   total_amount?: number | string | null;
   proof_image_url?: string | null;
   delivery_proof_url?: string | null;
@@ -288,6 +289,12 @@ const [expandedFarmerOrderId, setExpandedFarmerOrderId] =
   useState<string>("");
 const [savingFarmerOrderId, setSavingFarmerOrderId] =
   useState<string>("");
+const [farmerGcashNumber, setFarmerGcashNumber] = useState("");
+const [farmerGcashQr, setFarmerGcashQr] = useState("");
+const [savingGcash, setSavingGcash] = useState(false);
+const [gcashDetailsOrderId, setGcashDetailsOrderId] = useState("");
+const [gcashDetails, setGcashDetails] = useState<{ farmerName: string; number: string; qr: string; amount: number } | null>(null);
+const [paymentActionOrderId, setPaymentActionOrderId] = useState("");
 const [selectedDeliveryProof, setSelectedDeliveryProof] =
   useState<File | null>(null);
 const [deliveryProofPreviewUrl, setDeliveryProofPreviewUrl] = useState("");
@@ -618,17 +625,21 @@ const [sellForm, setSellForm] = useState({
     if (!farmerId) return;
     setFarmerLoading(true);
     try {
-      const [productsResult, ordersResult, logsResult] = await Promise.all([
+      const [productsResult, ordersResult, logsResult, gcashResult] = await Promise.all([
         supabase.from("products").select("*").eq("farmer_id", farmerId).order("created_at", { ascending: false }),
         supabase.from("orders").select("*, order_items(*)").eq("farmer_id", farmerId).order("created_at", { ascending: false }),
         supabase.from("diagnostic_logs").select("*").eq("user_id", farmerId).order("created_at", { ascending: false }),
+        supabase.from("users").select("gcash_number, gcash_qr_data_url").eq("id", farmerId).maybeSingle(),
       ]);
       if (productsResult.error) throw new Error(productsResult.error.message);
       if (ordersResult.error) throw new Error(ordersResult.error.message);
       if (logsResult.error) throw new Error(logsResult.error.message);
+      if (gcashResult.error) throw new Error(gcashResult.error.message);
       setFarmerProducts((productsResult.data as FarmerProduct[]) || []);
       setFarmerOrders((ordersResult.data as FarmerOrder[]) || []);
       setHealthLogs((logsResult.data as HealthLog[]) || []);
+      setFarmerGcashNumber(String(gcashResult.data?.gcash_number || ""));
+      setFarmerGcashQr(String(gcashResult.data?.gcash_qr_data_url || ""));
     } catch (error) {
       showNotification(error instanceof Error ? error.message : "Failed to load farmer tools data.");
     } finally {
@@ -643,6 +654,76 @@ const [sellForm, setSellForm] = useState({
       .order("created_at", { ascending: false });
     if (error) throw error;
     setFarmerOrders((data || []) as FarmerOrder[]);
+  }
+
+  function handleGcashQrFile(file: File | null) {
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 300 * 1024) {
+      showNotification("Choose a PNG, JPG, or WEBP GCash QR image under 300 KB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setFarmerGcashQr(String(reader.result || ""));
+    reader.onerror = () => showNotification("Could not read the QR image.");
+    reader.readAsDataURL(file);
+  }
+
+  async function saveFarmerGcash() {
+    if (!account || account.role !== "farmer") return;
+    const number = farmerGcashNumber.replace(/[\s-]/g, "");
+    if (!/^(09\d{9}|\+639\d{9})$/.test(number)) { showNotification("Enter a valid Philippine GCash number."); return; }
+    if (!farmerGcashQr.startsWith("data:image/")) { showNotification("Choose your GCash QR image."); return; }
+    setSavingGcash(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const response = await fetch("/api?type=save-farmer-gcash", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token || ""}` },
+        body: JSON.stringify({ number, qr: farmerGcashQr }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || "Could not save GCash details.");
+      setFarmerGcashNumber(number);
+      showNotification("GCash details saved.");
+    } catch (error) {
+      showNotification(error instanceof Error ? error.message : "Could not save GCash details.");
+    } finally { setSavingGcash(false); }
+  }
+
+  async function showGcashPaymentDetails(order: Order) {
+    setGcashDetailsOrderId(order.id);
+    setGcashDetails(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const response = await fetch(`/api?type=gcash-payment-details&orderId=${encodeURIComponent(order.id)}`, {
+        headers: { Authorization: `Bearer ${session?.access_token || ""}` },
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || "Could not load GCash details.");
+      setGcashDetails(result.data);
+    } catch (error) {
+      showNotification(error instanceof Error ? error.message : "Could not load GCash details.");
+      setGcashDetailsOrderId("");
+    }
+  }
+
+  async function updateGcashPayment(orderId: string, action: "buyer-mark-gcash-sent" | "farmer-confirm-gcash") {
+    setPaymentActionOrderId(orderId);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const response = await fetch(`/api?type=${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token || ""}` },
+        body: JSON.stringify({ orderId }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || "Could not update GCash payment.");
+      if (account?.role === "buyer") await loadOrders();
+      if (account?.role === "farmer") await refreshFarmerOrders(account.id);
+      showNotification(action === "buyer-mark-gcash-sent" ? "Farmer notified. Waiting for payment confirmation." : "GCash receipt confirmed.");
+    } catch (error) {
+      showNotification(error instanceof Error ? error.message : "Could not update GCash payment.");
+    } finally { setPaymentActionOrderId(""); }
   }
 
   async function updateFarmerOrderStatus(order: FarmerOrder, status: string) {
@@ -1354,7 +1435,7 @@ async function cleanupDeletedProductImages(product: FarmerProduct, farmerId: str
     setCheckoutForm((previous) => ({
       ...previous,
       deliveryMethod: method,
-      paymentMethod: method === "Delivery" ? "Cash on Delivery" : "Cash on Pickup",
+      paymentMethod: previous.paymentMethod === "GCash" ? "GCash" : method === "Delivery" ? "Cash on Delivery" : "Cash on Pickup",
     }));
   }
 
@@ -1543,6 +1624,7 @@ await Promise.all([
               label: "Health Logs / Monitoring",
             },
             { id: "orders", label: "Farmer Orders" },
+            { id: "payment", label: "GCash Details" },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -1572,6 +1654,18 @@ await Promise.all([
 
           {farmerTab === "orders" &&
             renderFarmerOrders()}
+          {farmerTab === "payment" && (
+            <section className="mx-auto max-w-2xl rounded-[28px] border border-green-100 bg-[#F7FBF6] p-6">
+              <h3 className="text-2xl font-black text-[#1E2A1F]">Your GCash details</h3>
+              <p className="mt-2 text-sm leading-6 text-[#5C6B5D]">Buyers use these to pay you directly for your orders.</p>
+              <label className="mt-5 block text-sm font-bold" htmlFor="farmer-gcash-number">GCash number</label>
+              <input id="farmer-gcash-number" value={farmerGcashNumber} onChange={(event) => setFarmerGcashNumber(event.target.value)} placeholder="09XXXXXXXXX" inputMode="tel" className="mt-2 w-full rounded-2xl border border-green-200 bg-white px-5 py-4" />
+              <label className="mt-5 block text-sm font-bold" htmlFor="farmer-gcash-qr">GCash QR image (max 300 KB)</label>
+              <input id="farmer-gcash-qr" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => handleGcashQrFile(event.target.files?.[0] || null)} className="mt-2 block w-full rounded-2xl border border-green-200 bg-white p-3" />
+              {farmerGcashQr && <img src={farmerGcashQr} alt="GCash QR preview" className="mt-4 h-48 w-48 rounded-xl border bg-white object-contain p-2" />}
+              <button type="button" onClick={() => void saveFarmerGcash()} disabled={savingGcash} className="mt-5 rounded-full bg-[#2F6B3B] px-6 py-3 font-black text-white disabled:opacity-60">{savingGcash ? "Saving..." : "Save GCash Details"}</button>
+            </section>
+          )}
         </div>
       </section>
     </div>
@@ -2126,6 +2220,11 @@ const renderFarmerSellForm = () => {
                           <div><dt className="font-bold text-[#718075]">Delivery address</dt><dd className="font-semibold text-[#1E2A1F]">{order.shipping_address || "Farm pickup"}</dd></div>
                           <div><dt className="font-bold text-[#718075]">Payment</dt><dd className="font-semibold text-[#1E2A1F]">{order.payment_status || "Unpaid"}</dd></div>
                         </dl>
+                        {order.payment_method === "GCash" && order.payment_status === "Awaiting Farmer Confirmation" && (
+                          <button type="button" onClick={() => void updateGcashPayment(order.id, "farmer-confirm-gcash")} disabled={paymentActionOrderId === order.id} className="mt-4 rounded-full bg-[#2F6B3B] px-5 py-3 text-sm font-black text-white disabled:opacity-60">
+                            {paymentActionOrderId === order.id ? "Updating..." : "Confirm GCash Received"}
+                          </button>
+                        )}
                         <div className="mt-4 flex flex-wrap gap-2">
                           <StatusPill text={`Order: ${status}`} />
                           <StatusPill text={`Delivery: ${order.delivery_status || status}`} />
@@ -2435,11 +2534,12 @@ const renderHome = () => (
 
             <div className="mt-6">
               <p className="mb-3 text-xs font-black uppercase tracking-[2px] text-gray-500">Payment Method</p>
-              <div className="rounded-2xl border border-[#2F6B3B] bg-green-50 px-5 py-4">
-                <p className="text-sm font-black text-[#2F6B3B]">{checkoutForm.paymentMethod}</p>
-                <p className="mt-1 text-xs font-medium text-gray-600">
-                  {checkoutForm.deliveryMethod === "Delivery" ? "Pay the farmer in cash when your order is delivered." : "Pay the farmer in cash when you pick up your order."}
-                </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {([checkoutForm.deliveryMethod === "Delivery" ? "Cash on Delivery" : "Cash on Pickup", "GCash"] as const).map((method) => (
+                  <button key={method} type="button" onClick={() => setCheckoutForm((previous) => ({ ...previous, paymentMethod: method }))} className={`rounded-2xl border px-5 py-4 text-left text-sm font-black ${checkoutForm.paymentMethod === method ? "border-[#2F6B3B] bg-green-50 text-[#2F6B3B]" : "border-gray-100 bg-gray-50 text-gray-600"}`}>
+                    {method}<span className="mt-1 block text-xs font-medium text-gray-500">{method === "GCash" ? "Pay the farmer directly using their QR or number." : "Pay the farmer when you receive or collect the order."}</span>
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -2505,6 +2605,32 @@ const renderHome = () => (
                   </div>
                 ))}
               </div>
+              {order.paymentMethod === "GCash" && order.paymentStatus !== "Paid" && (
+                <div className="mt-5 rounded-2xl border border-blue-200 bg-blue-50 p-4">
+                  {gcashDetailsOrderId !== order.id || !gcashDetails ? (
+                    <button type="button" onClick={() => void showGcashPaymentDetails(order)} disabled={gcashDetailsOrderId === order.id} className="rounded-full bg-[#2F6B3B] px-5 py-3 text-sm font-black text-white disabled:opacity-60">
+                      {gcashDetailsOrderId === order.id ? "Loading farmer details..." : "Show farmer GCash QR and number"}
+                    </button>
+                  ) : (
+                    <div className="grid gap-4 sm:grid-cols-[180px_1fr] sm:items-center">
+                      <img src={gcashDetails.qr} alt={`${gcashDetails.farmerName} GCash QR`} className="mx-auto h-44 w-44 rounded-xl border border-blue-100 bg-white object-contain p-2" />
+                      <div className="text-sm text-[#1E2A1F]">
+                        <p className="font-black">Pay {gcashDetails.farmerName}</p>
+                        <p className="mt-1">GCash number: <strong>{gcashDetails.number}</strong></p>
+                        <p className="mt-1">Send exactly <strong>?{formatMoney(gcashDetails.amount)}</strong>.</p>
+                        <p className="mt-2 text-xs leading-5 text-[#5C6B5D]">After sending, mark it below. The farmer will confirm receipt.</p>
+                        {order.paymentStatus === "Awaiting Farmer Confirmation" ? (
+                          <p className="mt-3 font-bold text-amber-800">Waiting for the farmer to confirm payment.</p>
+                        ) : (
+                          <button type="button" onClick={() => void updateGcashPayment(order.id, "buyer-mark-gcash-sent")} disabled={paymentActionOrderId === order.id} className="mt-3 rounded-full bg-[#1E2A1F] px-5 py-3 text-sm font-black text-white disabled:opacity-60">
+                            {paymentActionOrderId === order.id ? "Updating..." : "I've sent the GCash payment"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               {order.proofImageUrl && (
                 <a href={order.proofImageUrl} target="_blank" rel="noreferrer" className="mt-5 inline-flex rounded-full border border-green-200 bg-green-50 px-5 py-2.5 text-sm font-black text-[#2F6B3B] hover:bg-green-100">View delivery proof photo</a>
               )}
