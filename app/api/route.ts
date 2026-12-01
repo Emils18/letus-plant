@@ -42,20 +42,14 @@ export async function GET(request: NextRequest) {
       if (profileError) throw profileError;
       if (String(profile?.role || "").toLowerCase() !== "buyer") return json({ success: false, message: "Only buyers can view these details." }, 403);
       const { data: order, error: orderError } = await buyerClient.from("orders")
-        .select("id, user_id, farmer_id, payment_method, payment_status, total_amount, gcash_accepted_at, status")
+        .select("id, user_id, farmer_id, payment_method, payment_status, total_amount, status")
         .eq("id", new URL(request.url).searchParams.get("orderId") || "")
         .eq("user_id", user.id)
         .maybeSingle();
       if (orderError) throw orderError;
       if (!order || order.payment_method !== "GCash") return json({ success: false, message: "GCash details are unavailable for this order." }, 404);
-      if (searchParams.get("checkAcceptance") === "1") {
-        return json({
-          success: true,
-          accepted: Boolean(order.gcash_accepted_at) && String(order.status).toLowerCase() === "pending",
-        });
-      }
-      if (!order.gcash_accepted_at || String(order.status).toLowerCase() !== "pending") {
-        return json({ success: false, message: "The farmer must accept this order before payment details are available." }, 409);
+      if (String(order.status).toLowerCase() !== "pending" || String(order.payment_status || "Unpaid").toLowerCase() === "paid") {
+        return json({ success: false, message: "GCash details are available only while this order is awaiting payment or farmer confirmation." }, 409);
       }
       const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
       if (!key) return json({ success: false, message: "GCash is not configured." }, 503);
@@ -164,7 +158,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
-    if (type === "save-farmer-gcash" || type === "buyer-mark-gcash-sent" || type === "farmer-confirm-gcash" || type === "farmer-accept-gcash-order" || type === "buyer-cancel-unpaid-order") {
+    if (type === "save-farmer-gcash" || type === "buyer-mark-gcash-sent" || type === "farmer-confirm-gcash" || type === "buyer-cancel-unpaid-order") {
       const token = getBearerToken(request);
       if (!token) return json({ success: false, message: "Sign in to continue." }, 401);
       const actor = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
@@ -198,31 +192,11 @@ export async function POST(request: NextRequest) {
           ? "buyer_mark_gcash_sent"
           : type === "farmer-confirm-gcash"
             ? "farmer_confirm_gcash_received"
-            : type === "farmer-accept-gcash-order"
-              ? "farmer_accept_gcash_order"
-              : "buyer_cancel_unpaid_order",
+            : "buyer_cancel_unpaid_order",
         { p_order_id: String(body.orderId || "") },
       );
       if (error) throw error;
-      if (!changed) return json({ success: false, message: type === "buyer-mark-gcash-sent" ? "The farmer must accept this order before you can report payment." : type === "farmer-confirm-gcash" ? "Check that the transfer is received and the products are still available. If the buyer already paid and stock is unavailable, arrange a refund." : type === "farmer-accept-gcash-order" ? "This order can no longer be accepted or its products are unavailable." : "This order can no longer be cancelled." }, 409);
-      if (type === "farmer-accept-gcash-order") {
-        const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-        if (key) {
-          const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false, autoRefreshToken: false } });
-          const { data: order } = await admin.from("orders").select("user_id, order_code").eq("id", String(body.orderId || "")).eq("farmer_id", user.id).maybeSingle();
-          if (order?.user_id) {
-            const { error: notificationError } = await admin.from("notifications").insert({
-              user_id: order.user_id,
-              order_id: String(body.orderId || ""),
-              title: "Farmer Accepted Your Order",
-              message: "Your order request was accepted. The farmer QR, GCash number, and exact amount are ready in Orders. Pay there, then select I paid - ask farmer to verify to notify the farmer.",
-              type: "new_order",
-              is_read: false,
-            });
-            if (notificationError) console.error("GCASH ACCEPTANCE NOTIFICATION FAILED:", notificationError.message);
-          }
-        }
-      }
+      if (!changed) return json({ success: false, message: type === "buyer-mark-gcash-sent" ? "This order is no longer awaiting GCash payment." : type === "farmer-confirm-gcash" ? "Check that the transfer is received and the products are still available before confirming." : "This order can no longer be cancelled." }, 409);
       if (type === "buyer-mark-gcash-sent") {
         const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
         if (key) {
@@ -452,7 +426,7 @@ export async function POST(request: NextRequest) {
           user_id: orderData.farmer_id,
           order_id: orderData.id,
           title: paymentMethod === "GCash" ? "GCash Order Request" : "New Order",
-          message: paymentMethod === "GCash" ? "A buyer requested this order. Accept it to show your GCash payment details." : "Someone ordered your product.",
+          message: paymentMethod === "GCash" ? "A buyer placed a GCash order. They can pay using your saved QR code or number; verify the transfer before confirming receipt." : "Someone ordered your product.",
           type: "new_order",
           is_read: false,
         });

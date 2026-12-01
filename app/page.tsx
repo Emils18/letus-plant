@@ -299,7 +299,7 @@ const [farmerGcashQr, setFarmerGcashQr] = useState("");
 const [savingGcash, setSavingGcash] = useState(false);
 const [gcashDetailsOrderId, setGcashDetailsOrderId] = useState("");
 const gcashDetailsOrderIdRef = useRef("");
-const notifiedGcashAcceptanceIdsRef = useRef(new Set<string>());
+const notifiedGcashPaymentIdsRef = useRef(new Set<string>());
 const [gcashDetails, setGcashDetails] = useState<{ farmerName: string; number: string; qr: string; amount: number } | null>(null);
 const [gcashPaymentModalOrderId, setGcashPaymentModalOrderId] = useState("");
 const [paymentActionOrderId, setPaymentActionOrderId] = useState("");
@@ -476,14 +476,6 @@ const [sellForm, setSellForm] = useState({
       } else {
         const mapped = data.map((row) => mapBuyerOrder(row as Record<string, unknown>));
         setOrders(mapped);
-        const acceptedUnpaidGcash = mapped.find((order) =>
-          order.paymentMethod === "GCash" && Boolean(order.gcashAcceptedAt) &&
-          order.paymentStatus !== "Paid" && !order.status.toLowerCase().includes("cancel"),
-        );
-        if (acceptedUnpaidGcash && !notifiedGcashAcceptanceIdsRef.current.has(acceptedUnpaidGcash.id)) {
-          notifiedGcashAcceptanceIdsRef.current.add(acceptedUnpaidGcash.id);
-          showNotification("Farmer accepted your order. Tap Proceed to Pay to view the QR and exact amount.");
-        }
       }
     };
     const channel = supabase.channel(`order-status-${account.id}`)
@@ -501,40 +493,6 @@ const [sellForm, setSellForm] = useState({
       void supabase.removeChannel(channel);
     };
   }, [account?.id, account?.role]);
-
-  useEffect(() => {
-    if (account?.role !== "buyer" || currentView !== "orders") return;
-    const waitingOrders = orders.filter((order) =>
-      order.paymentMethod === "GCash" && order.paymentStatus === "Unpaid" &&
-      !order.gcashAcceptedAt && !order.status.toLowerCase().includes("cancel"),
-    );
-    if (!waitingOrders.length) return;
-    const checkAcceptance = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
-      await Promise.all(waitingOrders.map(async (order) => {
-        try {
-          const response = await fetch(`/api?type=gcash-payment-details&orderId=${encodeURIComponent(order.id)}&checkAcceptance=1`, {
-            headers: { Authorization: `Bearer ${session.access_token}` },
-          });
-          const result = await response.json();
-          if (!response.ok || !result.success || !result.accepted) return;
-          setOrders((current) => current.map((item) => item.id === order.id
-            ? { ...item, gcashAcceptedAt: item.gcashAcceptedAt || new Date().toISOString() }
-            : item));
-          if (!notifiedGcashAcceptanceIdsRef.current.has(order.id)) {
-            notifiedGcashAcceptanceIdsRef.current.add(order.id);
-            showNotification("Farmer accepted your order. Tap Proceed to Pay to view the QR and exact amount.");
-          }
-        } catch (error) {
-          console.error("Could not refresh GCash acceptance status:", error);
-        }
-      }));
-    };
-    void checkAcceptance();
-    const timer = window.setInterval(() => void checkAcceptance(), 2500);
-    return () => window.clearInterval(timer);
-  }, [account?.role, currentView, orders]);
 
   useEffect(() => {
     if (isFarmer && (currentView === "checkout" || currentView === "orders")) {
@@ -582,16 +540,6 @@ const [sellForm, setSellForm] = useState({
       if (error) throw error;
       const mapped = (data || []).map((row) => mapBuyerOrder(row as Record<string, unknown>));
       setOrders(mapped);
-      const unpaidGcashOrder = mapped.find((order) =>
-        order.paymentMethod === "GCash" &&
-        Boolean(order.gcashAcceptedAt) &&
-        order.paymentStatus !== "Paid" &&
-        !order.status.toLowerCase().includes("cancel"),
-      );
-      if (unpaidGcashOrder && !notifiedGcashAcceptanceIdsRef.current.has(unpaidGcashOrder.id)) {
-        notifiedGcashAcceptanceIdsRef.current.add(unpaidGcashOrder.id);
-        showNotification("Farmer accepted your order. Tap Proceed to Pay to view the QR and exact amount.");
-      }
     } catch (error) {
       console.error("Failed to load orders:", error);
       showNotification(error instanceof Error ? error.message : "Failed to load orders.");
@@ -766,8 +714,8 @@ const [sellForm, setSellForm] = useState({
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || "Could not load GCash details.");
       setGcashDetails(result.data);
-      if (!notifiedGcashAcceptanceIdsRef.current.has(order.id)) {
-        notifiedGcashAcceptanceIdsRef.current.add(order.id);
+      if (!notifiedGcashPaymentIdsRef.current.has(order.id)) {
+        notifiedGcashPaymentIdsRef.current.add(order.id);
         showNotification("Payment details loaded. Send the exact amount shown, then report your payment.");
       }
     } catch (error) {
@@ -782,7 +730,7 @@ const [sellForm, setSellForm] = useState({
     await showGcashPaymentDetails(order);
   }
 
-  async function updateGcashPayment(orderId: string, action: "buyer-mark-gcash-sent" | "farmer-confirm-gcash" | "farmer-accept-gcash-order") {
+  async function updateGcashPayment(orderId: string, action: "buyer-mark-gcash-sent" | "farmer-confirm-gcash") {
     setPaymentActionOrderId(orderId);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -795,7 +743,7 @@ const [sellForm, setSellForm] = useState({
       if (!response.ok || !result.success) throw new Error(result.message || "Could not update GCash payment.");
       if (account?.role === "buyer") await loadOrders();
       if (account?.role === "farmer") await refreshFarmerOrders(account.id);
-      showNotification(action === "buyer-mark-gcash-sent" ? "Farmer notified. Waiting for payment confirmation." : action === "farmer-accept-gcash-order" ? "Order accepted. The buyer can now see your GCash QR and number." : "GCash receipt confirmed.");
+      showNotification(action === "buyer-mark-gcash-sent" ? "Farmer notified. Waiting for payment confirmation." : "GCash receipt confirmed.");
     } catch (error) {
       showNotification(error instanceof Error ? error.message : "Could not update GCash payment.");
     } finally { setPaymentActionOrderId(""); }
@@ -1598,12 +1546,15 @@ async function cleanupDeletedProductImages(product: FarmerProduct, farmerId: str
         setCart([]);
         await Promise.all([loadOrders(), loadProducts()]);
         if (checkoutForm.paymentMethod === "GCash" && json.data?.id) {
-          showNotification("Order request sent. The farmer must accept it before payment details appear.");
+          showNotification("Order placed. Pay the farmer directly with GCash.");
         } else {
           showNotification("Order placed successfully.");
         }
         setCurrentView("orders");
         window.scrollTo({ top: 0, behavior: "smooth" });
+        if (checkoutForm.paymentMethod === "GCash" && json.data?.id) {
+          await openGcashPayment({ id: String(json.data.id) });
+        }
       } else {
         showNotification(json.message || "Checkout failed. Check database.");
       }
@@ -2305,25 +2256,23 @@ const renderFarmerSellForm = () => {
                   </div>
                 </button>
 
-                {order.payment_method === "GCash" && status.toLowerCase() === "pending" && (
+                {String(order.payment_method || "").trim().toLowerCase() === "gcash" && status.trim().toLowerCase() === "pending" && (
                   <div className="flex flex-col gap-3 border-t border-green-100 bg-blue-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-sm font-bold text-blue-900">
-                      {!order.gcash_accepted_at && order.payment_status === "Unpaid"
-                        ? "GCash request: accept this order to release your QR and number to the buyer."
-                        : order.payment_status === "Awaiting Farmer Confirmation"
-                          ? "Buyer reports payment: verify it in your GCash account."
-                          : order.payment_status === "Paid"
-                            ? "Payment verified: this order is ready to process."
-                            : "Accepted: waiting for the buyer to pay."}
+                      {order.payment_status === "Awaiting Farmer Confirmation"
+                        ? "Buyer reports payment: verify the transfer in your GCash account, then confirm receipt."
+                        : order.payment_status === "Paid"
+                          ? "Payment verified: this order is ready to process."
+                          : "The buyer can pay now using your GCash QR or number. Confirm receipt after verifying the transfer."}
                     </p>
-                    {!order.gcash_accepted_at && order.payment_status === "Unpaid" && (
+                    {order.payment_status === "Awaiting Farmer Confirmation" && (
                       <button
                         type="button"
                         disabled={paymentActionOrderId === order.id}
-                        onClick={() => void updateGcashPayment(order.id, "farmer-accept-gcash-order")}
-                        className="min-h-12 shrink-0 rounded-full bg-[#2F6B3B] px-6 py-3 text-sm font-black text-white disabled:cursor-wait disabled:opacity-60"
+                        onClick={() => void updateGcashPayment(order.id, "farmer-confirm-gcash")}
+                        className="min-h-14 shrink-0 rounded-2xl bg-[#2F6B3B] px-7 py-4 text-base font-black text-white shadow-md hover:bg-[#1E2A1F] disabled:cursor-wait disabled:opacity-60"
                       >
-                        {paymentActionOrderId === order.id ? "Accepting..." : "Accept GCash order"}
+                        {paymentActionOrderId === order.id ? "Confirming..." : "Confirm GCash Received"}
                       </button>
                     )}
                   </div>
@@ -2340,11 +2289,6 @@ const renderFarmerSellForm = () => {
                           <div><dt className="font-bold text-[#718075]">Delivery address</dt><dd className="font-semibold text-[#1E2A1F]">{order.shipping_address || "Farm pickup"}</dd></div>
                           <div><dt className="font-bold text-[#718075]">Payment</dt><dd className="font-semibold text-[#1E2A1F]">{order.payment_status || "Unpaid"}</dd></div>
                         </dl>
-                        {order.payment_method === "GCash" && order.payment_status === "Awaiting Farmer Confirmation" && (
-                          <button type="button" onClick={() => void updateGcashPayment(order.id, "farmer-confirm-gcash")} disabled={paymentActionOrderId === order.id} className="mt-4 rounded-full bg-[#2F6B3B] px-5 py-3 text-sm font-black text-white disabled:opacity-60">
-                            {paymentActionOrderId === order.id ? "Updating..." : "Confirm GCash Received"}
-                          </button>
-                        )}
                         <div className="mt-4 flex flex-wrap gap-2">
                           <StatusPill text={`Order: ${status}`} />
                           <StatusPill text={`Delivery: ${order.delivery_status || status}`} />
@@ -2365,12 +2309,12 @@ const renderFarmerSellForm = () => {
                       <div className="rounded-2xl border border-green-100 bg-white p-4">
                         <p className="text-xs font-black uppercase tracking-[2px] text-[#2F6B3B]">Current status action</p>
                         <p className="mt-2 text-sm leading-6 text-[#5C6B5D]">
-                          {order.payment_method === "GCash" && order.payment_status === "Unpaid" && !order.gcash_accepted_at
-                            ? "Accept this request first. The buyer will only see your GCash QR and number after you accept. Stock is not reserved while they pay."
-                            : order.payment_method === "GCash" && order.payment_status === "Unpaid"
-                              ? "You accepted this request. The buyer can now pay using your GCash QR or number."
-                              : order.payment_method === "GCash" && order.payment_status === "Awaiting Farmer Confirmation"
-                                ? "The buyer says they paid. Verify the transfer in your GCash account before confirming receipt."
+                          {order.payment_method === "GCash" && order.payment_status === "Unpaid"
+                            ? "The buyer can pay now using your saved GCash QR or number. Verify the transfer before confirming receipt."
+                            : order.payment_method === "GCash" && order.payment_status === "Awaiting Farmer Confirmation"
+                              ? "The buyer says they paid. Verify the transfer in your GCash account before confirming receipt."
+                              : order.payment_method === "GCash" && order.payment_status === "Paid"
+                                ? "Payment is confirmed. Continue processing this order."
                                 : action
                                   ? `The buyer will see this order move to ${action.next} after you confirm.`
                                   : status.toLowerCase() === "shipped"
@@ -2733,18 +2677,16 @@ const renderHome = () => (
               </div>
               {order.paymentMethod === "GCash" && order.paymentStatus !== "Paid" && !order.status.toLowerCase().includes("cancel") && (
                 <div className="mt-5 rounded-2xl border border-blue-200 bg-blue-50 p-4">
-                  {!order.gcashAcceptedAt ? (
-                    <p className="text-sm font-bold leading-6 text-blue-900">Waiting for the farmer to accept your order. You can cancel while it is still pending. Stock is not reserved yet.</p>
-                  ) : order.paymentStatus === "Awaiting Farmer Confirmation" ? (
+                  {order.paymentStatus === "Awaiting Farmer Confirmation" ? (
                     <div>
                       <p className="text-sm font-bold leading-6 text-amber-900">Payment reported. The farmer must verify the transfer in GCash before this order can proceed.</p>
                       <button type="button" onClick={() => void openGcashPayment(order)} className="mt-3 rounded-full border border-[#2F6B3B] px-5 py-3 text-sm font-black text-[#2F6B3B]">View payment details</button>
                     </div>
                   ) : (
                     <div>
-                      <p className="text-sm font-bold leading-6 text-blue-900">The farmer accepted your order. Payment is required to continue. Tap below to open the farmer’s GCash QR/number and exact total.</p>
+                      <p className="text-sm font-bold leading-6 text-blue-900">Order placed. Pay the farmer directly using the QR code or GCash number below. Send the exact order total.</p>
                       <button type="button" onClick={() => void openGcashPayment(order)} disabled={gcashDetailsOrderId === order.id && !gcashDetails} className="mt-4 w-full rounded-2xl bg-[#2F6B3B] px-6 py-5 text-lg font-black text-white shadow-md hover:bg-[#1E2A1F] disabled:opacity-60 sm:w-auto">
-                        {gcashDetailsOrderId === order.id && !gcashDetails ? "Loading payment details…" : "Proceed to Pay with GCash"}
+                        {gcashDetailsOrderId === order.id && !gcashDetails ? "Loading payment details…" : "Pay with GCash"}
                       </button>
                     </div>
                   )}
