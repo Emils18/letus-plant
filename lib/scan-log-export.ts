@@ -6,6 +6,7 @@ export type ScanExportRecord = Record<string, unknown> & {
   confidence?: number | string | null;
   captured_at?: string | null;
   created_at?: string | null;
+  image_url?: string | null;
   location?: string | null;
   temperature?: number | string | null;
   temp?: number | string | null;
@@ -14,7 +15,7 @@ export type ScanExportRecord = Record<string, unknown> & {
   scan_session_id?: string | null;
 };
 
-const headers = ["Date", "Disease result", "Confidence", "Scan count", "Location", "Latitude", "Longitude", "Temperature", "Weather", "Humidity", "Soil moisture", "Session ID", "Record ID"];
+const headers = ["Date", "Disease result", "Confidence", "Scan count", "Location", "Latitude", "Longitude", "Temperature", "Weather", "Humidity", "Soil moisture", "Session ID", "Record ID", "Image URL"];
 const value = (row: ScanExportRecord, ...keys: string[]) => {
   for (const key of keys) {
     const current = row[key];
@@ -25,7 +26,7 @@ const value = (row: ScanExportRecord, ...keys: string[]) => {
 const rows = (records: ScanExportRecord[]) => [headers, ...records.map((row) => {
   const confidence = row.confidence_score ?? row.confidence;
   const numeric = confidence === null || confidence === undefined || String(confidence).trim() === "" ? null : Number(confidence);
-  return [value(row, "captured_at", "created_at"), value(row, "disease_name", "result"), numeric === null || !Number.isFinite(numeric) ? (confidence == null ? "" : String(confidence)) : `${(numeric <= 1 ? numeric * 100 : numeric).toFixed(1)}%`, value(row, "scan_count", "lettuce_count"), value(row, "location", "farm_location"), value(row, "latitude", "gps_latitude"), value(row, "longitude", "gps_longitude"), value(row, "temperature", "temp"), value(row, "weather_condition", "weather"), value(row, "humidity", "humidity_percent"), value(row, "soil_moisture", "soil_value"), value(row, "scan_session_id"), value(row, "id")];
+  return [value(row, "captured_at", "created_at"), value(row, "disease_name", "result"), numeric === null || !Number.isFinite(numeric) ? (confidence == null ? "" : String(confidence)) : `${(numeric <= 1 ? numeric * 100 : numeric).toFixed(1)}%`, value(row, "scan_count", "lettuce_count"), value(row, "location", "farm_location"), value(row, "latitude", "gps_latitude"), value(row, "longitude", "gps_longitude"), value(row, "temperature", "temp"), value(row, "weather_condition", "weather"), value(row, "humidity", "humidity_percent"), value(row, "soil_moisture", "soil_value"), value(row, "scan_session_id"), value(row, "id"), value(row, "image_url")];
 })];
 
 function saveBlob(filename: string, type: string, data: BlobPart) {

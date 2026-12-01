@@ -221,6 +221,7 @@ export default function HealthLogsPage() {
         </div>
         <span className="rounded-full bg-emerald-100 px-4 py-2 font-extrabold text-emerald-900">{logs.length} scanned</span>
       </div>
+      {scanFilters}
       <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4" aria-live="polite">
         <p className="font-bold text-emerald-900">Latest saved scan</p>
         {latestSavedScan
