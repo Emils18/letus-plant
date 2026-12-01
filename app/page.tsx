@@ -145,6 +145,8 @@ type FarmerNotice = {
 
 
 
+const PHP_SYMBOL = "\u20B1";
+
 function formatMoney(value: number | string | null | undefined) {
   return Number(value || 0).toLocaleString("en-PH", {
     minimumFractionDigits: 2,
@@ -295,6 +297,7 @@ const [savingGcash, setSavingGcash] = useState(false);
 const [gcashDetailsOrderId, setGcashDetailsOrderId] = useState("");
 const [gcashDetails, setGcashDetails] = useState<{ farmerName: string; number: string; qr: string; amount: number } | null>(null);
 const [paymentActionOrderId, setPaymentActionOrderId] = useState("");
+const [cancellingOrderId, setCancellingOrderId] = useState("");
 const [selectedDeliveryProof, setSelectedDeliveryProof] =
   useState<File | null>(null);
 const [deliveryProofPreviewUrl, setDeliveryProofPreviewUrl] = useState("");
@@ -528,7 +531,16 @@ const [sellForm, setSellForm] = useState({
         .eq("user_id", account.id)
         .order("created_at", { ascending: false });
       if (error) throw error;
-      setOrders((data || []).map((row) => mapBuyerOrder(row as Record<string, unknown>)));
+      const mapped = (data || []).map((row) => mapBuyerOrder(row as Record<string, unknown>));
+      setOrders(mapped);
+      const unpaidGcashOrder = mapped.find((order) =>
+        order.paymentMethod === "GCash" &&
+        order.paymentStatus !== "Paid" &&
+        !order.status.toLowerCase().includes("cancel"),
+      );
+      if (unpaidGcashOrder && gcashDetailsOrderId !== unpaidGcashOrder.id) {
+        void showGcashPaymentDetails(unpaidGcashOrder);
+      }
     } catch (error) {
       console.error("Failed to load orders:", error);
       showNotification(error instanceof Error ? error.message : "Failed to load orders.");
@@ -690,7 +702,7 @@ const [sellForm, setSellForm] = useState({
     } finally { setSavingGcash(false); }
   }
 
-  async function showGcashPaymentDetails(order: Order) {
+  async function showGcashPaymentDetails(order: Pick<Order, "id">) {
     setGcashDetailsOrderId(order.id);
     setGcashDetails(null);
     try {
@@ -726,8 +738,37 @@ const [sellForm, setSellForm] = useState({
     } finally { setPaymentActionOrderId(""); }
   }
 
+  async function cancelUnpaidOrder(order: Order) {
+    if (!account || account.role !== "buyer" || cancellingOrderId) return;
+    if (order.status.toLowerCase() !== "pending" || order.paymentStatus !== "Unpaid") {
+      showNotification("This order can only be cancelled before payment is submitted or processing begins.");
+      return;
+    }
+    setCancellingOrderId(order.id);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const response = await fetch("/api?type=buyer-cancel-unpaid-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token || ""}` },
+        body: JSON.stringify({ orderId: order.id }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || "Could not cancel this order.");
+      await Promise.all([loadOrders(), loadProducts()]);
+      showNotification("Unpaid order cancelled. Product stock was returned to the farmer.");
+    } catch (error) {
+      showNotification(error instanceof Error ? error.message : "Could not cancel this order.");
+    } finally {
+      setCancellingOrderId("");
+    }
+  }
+
   async function updateFarmerOrderStatus(order: FarmerOrder, status: string) {
     if (!account || account.role !== "farmer" || savingFarmerOrderId) return;
+    if (order.payment_method === "GCash" && order.payment_status !== "Paid") {
+      showNotification("Confirm the GCash payment first. The transfer must be verified before processing this order.");
+      return;
+    }
     if (nextFarmerOrderAction(order.status)?.next !== status) {
       showNotification("This order status changed. Refresh and use the next available step.");
       return;
@@ -1490,25 +1531,18 @@ async function cleanupDeletedProductImages(product: FarmerProduct, farmerId: str
         body: JSON.stringify(payload),
       });
       const json = await res.json();
-     if (json.success) {
- setCart([]);
-
-await Promise.all([
-  loadOrders(),
-  loadProducts(),
-]);
-
-  showNotification(
-    "Order placed successfully! 🎉"
-  );
-
-  setCurrentView("orders");
-
-  window.scrollTo({
-    top: 0,
-    behavior: "smooth",
-  });
-} else {
+      if (json.success) {
+        setCart([]);
+        await Promise.all([loadOrders(), loadProducts()]);
+        if (checkoutForm.paymentMethod === "GCash" && json.data?.id) {
+          await showGcashPaymentDetails({ id: String(json.data.id) });
+          showNotification("Order created. Pay below; the farmer cannot process it until payment is verified.");
+        } else {
+          showNotification("Order placed successfully.");
+        }
+        setCurrentView("orders");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
         showNotification(json.message || "Checkout failed. Check database.");
       }
     } catch {
@@ -2245,7 +2279,9 @@ const renderFarmerSellForm = () => {
                       <div className="rounded-2xl border border-green-100 bg-white p-4">
                         <p className="text-xs font-black uppercase tracking-[2px] text-[#2F6B3B]">Current status action</p>
                         <p className="mt-2 text-sm leading-6 text-[#5C6B5D]">
-                          {action
+                          {order.payment_method === "GCash" && order.payment_status !== "Paid"
+                            ? "GCash payment must be received and confirmed before you can accept or process this order."
+                            : action
                             ? `The buyer will see this order move to ${action.next} after you confirm.`
                             : status.toLowerCase() === "shipped"
                               ? "Submit a delivery photo to mark this order Delivered and show the proof to the buyer."
@@ -2253,7 +2289,7 @@ const renderFarmerSellForm = () => {
                                 ? "The buyer can view the delivery proof and confirm receipt from their orders page."
                                 : "This order has no further farmer status action."}
                         </p>
-                        {action && (
+                        {action && !(order.payment_method === "GCash" && order.payment_status !== "Paid") && (
                           <button
                             type="button"
                             disabled={isSaving || Boolean(savingFarmerOrderId)}
@@ -2560,7 +2596,7 @@ const renderHome = () => (
             </div>
           </div>
           <button onClick={handleCheckout} disabled={loadingOrder || cart.length === 0} className="mt-8 w-full rounded-full bg-[#2F6B3B] px-8 py-4 text-sm font-black text-white shadow-lg shadow-green-900/20 transition hover:-translate-y-1 hover:bg-[#1E2A1F] disabled:cursor-not-allowed disabled:opacity-50">
-            {loadingOrder ? "Placing Order..." : "Place Order"}
+            {loadingOrder ? "Placing Order..." : checkoutForm.paymentMethod === "GCash" ? "Place Order and Pay GCash" : "Place Order"}
           </button>
         </div>
       </div>
@@ -2605,8 +2641,9 @@ const renderHome = () => (
                   </div>
                 ))}
               </div>
-              {order.paymentMethod === "GCash" && order.paymentStatus !== "Paid" && (
+              {order.paymentMethod === "GCash" && order.paymentStatus !== "Paid" && !order.status.toLowerCase().includes("cancel") && (
                 <div className="mt-5 rounded-2xl border border-blue-200 bg-blue-50 p-4">
+                  <p className="mb-4 text-sm font-bold leading-6 text-blue-900">GCash payment is required before the farmer can process this order. The farmer will verify the transfer manually.</p>
                   {gcashDetailsOrderId !== order.id || !gcashDetails ? (
                     <button type="button" onClick={() => void showGcashPaymentDetails(order)} disabled={gcashDetailsOrderId === order.id} className="rounded-full bg-[#2F6B3B] px-5 py-3 text-sm font-black text-white disabled:opacity-60">
                       {gcashDetailsOrderId === order.id ? "Loading farmer details..." : "Show farmer GCash QR and number"}
@@ -2617,19 +2654,29 @@ const renderHome = () => (
                       <div className="text-sm text-[#1E2A1F]">
                         <p className="font-black">Pay {gcashDetails.farmerName}</p>
                         <p className="mt-1">GCash number: <strong>{gcashDetails.number}</strong></p>
-                        <p className="mt-1">Send exactly <strong>?{formatMoney(gcashDetails.amount)}</strong>.</p>
-                        <p className="mt-2 text-xs leading-5 text-[#5C6B5D]">After sending, mark it below. The farmer will confirm receipt.</p>
+                        <p className="mt-1">Send exactly <strong>{PHP_SYMBOL}{formatMoney(gcashDetails.amount)}</strong>.</p>
+                        <p className="mt-2 text-xs leading-5 text-[#5C6B5D]">Pay by scanning this QR or sending to the number. Only mark it after GCash shows the transfer as completed. This notifies the farmer; it does not verify payment automatically.</p>
                         {order.paymentStatus === "Awaiting Farmer Confirmation" ? (
-                          <p className="mt-3 font-bold text-amber-800">Waiting for the farmer to confirm payment.</p>
+                          <p className="mt-3 font-bold text-amber-800">Waiting for the farmer to verify the transfer in GCash. The order cannot be processed yet.</p>
                         ) : (
                           <button type="button" onClick={() => void updateGcashPayment(order.id, "buyer-mark-gcash-sent")} disabled={paymentActionOrderId === order.id} className="mt-3 rounded-full bg-[#1E2A1F] px-5 py-3 text-sm font-black text-white disabled:opacity-60">
-                            {paymentActionOrderId === order.id ? "Updating..." : "I've sent the GCash payment"}
+                            {paymentActionOrderId === order.id ? "Notifying farmer..." : "I paid — ask farmer to verify"}
                           </button>
                         )}
                       </div>
                     </div>
                   )}
                 </div>
+              )}
+              {order.status.toLowerCase() === "pending" && order.paymentStatus === "Unpaid" && (
+                <button
+                  type="button"
+                  onClick={() => void cancelUnpaidOrder(order)}
+                  disabled={Boolean(cancellingOrderId)}
+                  className="mt-5 rounded-full border border-red-200 bg-white px-5 py-3 text-sm font-black text-red-700 hover:bg-red-50 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {cancellingOrderId === order.id ? "Cancelling..." : "Cancel order (before paying or notifying)"}
+                </button>
               )}
               {order.proofImageUrl && (
                 <a href={order.proofImageUrl} target="_blank" rel="noreferrer" className="mt-5 inline-flex rounded-full border border-green-200 bg-green-50 px-5 py-2.5 text-sm font-black text-[#2F6B3B] hover:bg-green-100">View delivery proof photo</a>

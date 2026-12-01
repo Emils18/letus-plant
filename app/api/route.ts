@@ -154,7 +154,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
-    if (type === "save-farmer-gcash" || type === "buyer-mark-gcash-sent" || type === "farmer-confirm-gcash") {
+    if (type === "save-farmer-gcash" || type === "buyer-mark-gcash-sent" || type === "farmer-confirm-gcash" || type === "buyer-cancel-unpaid-order") {
       const token = getBearerToken(request);
       if (!token) return json({ success: false, message: "Sign in to continue." }, 401);
       const actor = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
@@ -181,15 +181,19 @@ export async function POST(request: NextRequest) {
         return json({ success: true });
       }
 
-      const buyerAction = type === "buyer-mark-gcash-sent";
-      if (role !== (buyerAction ? "buyer" : "farmer")) return json({ success: false, message: "This account cannot update that payment." }, 403);
+      const buyerAction = type === "buyer-mark-gcash-sent" || type === "buyer-cancel-unpaid-order";
+      if (role !== (buyerAction ? "buyer" : "farmer")) return json({ success: false, message: "This account cannot update that order." }, 403);
       const { data: changed, error } = await actor.rpc(
-        buyerAction ? "buyer_mark_gcash_sent" : "farmer_confirm_gcash_received",
+        type === "buyer-mark-gcash-sent"
+          ? "buyer_mark_gcash_sent"
+          : type === "farmer-confirm-gcash"
+            ? "farmer_confirm_gcash_received"
+            : "buyer_cancel_unpaid_order",
         { p_order_id: String(body.orderId || "") },
       );
       if (error) throw error;
-      if (!changed) return json({ success: false, message: buyerAction ? "This order is not awaiting your payment update." : "Verify the transfer in GCash before confirming receipt." }, 409);
-      return json({ success: true, paymentStatus: buyerAction ? "Awaiting Farmer Confirmation" : "Paid" });
+      if (!changed) return json({ success: false, message: type === "buyer-mark-gcash-sent" ? "This order is not awaiting your payment update." : type === "farmer-confirm-gcash" ? "Verify the transfer in GCash before confirming receipt." : "This order can no longer be cancelled." }, 409);
+      return json({ success: true, paymentStatus: type === "buyer-mark-gcash-sent" ? "Awaiting Farmer Confirmation" : type === "farmer-confirm-gcash" ? "Paid" : undefined, cancelled: type === "buyer-cancel-unpaid-order" });
     }
 
     if (type === "create-order") {
