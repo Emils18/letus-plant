@@ -743,7 +743,7 @@ const [sellForm, setSellForm] = useState({
       if (!response.ok || !result.success) throw new Error(result.error || result.message || "Could not update GCash payment.");
       if (account?.role === "buyer") await loadOrders();
       if (account?.role === "farmer") await refreshFarmerOrders(account.id);
-      showNotification(action === "buyer-mark-gcash-sent" ? "Farmer notified. Waiting for payment confirmation." : "Payment confirmed. Order status moved to Confirmed.");
+      showNotification(action === "buyer-mark-gcash-sent" ? "Farmer notified. Waiting for payment confirmation." : "Payment confirmed. Accept the order to begin preparing it.");
     } catch (error) {
       showNotification(error instanceof Error ? error.message : "Could not update GCash payment.");
     } finally { setPaymentActionOrderId(""); }
@@ -2313,8 +2313,10 @@ const renderFarmerSellForm = () => {
                             ? "The buyer can pay now using your saved GCash QR or number. Verify the transfer before confirming receipt."
                             : order.payment_method === "GCash" && order.payment_status === "Awaiting Farmer Confirmation"
                               ? "The buyer says they paid. Verify the transfer in your GCash account before confirming receipt."
-                              : order.payment_method === "GCash" && order.payment_status === "Paid"
-                                ? "Payment is confirmed. Continue processing this order."
+                              : order.payment_method === "GCash" && order.payment_status === "Paid" && status.toLowerCase() === "pending"
+                                ? "Payment is confirmed. Accept the order, prepare it, mark it as shipped, then submit delivery proof."
+                                : order.payment_method === "GCash" && order.payment_status === "Paid"
+                                  ? "Payment is confirmed. Continue processing this order."
                                 : action
                                   ? `The buyer will see this order move to ${action.next} after you confirm.`
                                   : status.toLowerCase() === "shipped"
@@ -2330,7 +2332,7 @@ const renderFarmerSellForm = () => {
                             onClick={() => void updateFarmerOrderStatus(order, action.next)}
                             className="mt-4 w-full rounded-full bg-[#2F6B3B] px-5 py-3 text-sm font-black text-white transition hover:bg-[#1E2A1F] disabled:cursor-wait disabled:opacity-60"
                           >
-                            {isSaving ? "Updating…" : (order.payment_method === "GCash" && action.next === "Confirmed" ? "Confirm paid order" : action.label)}
+                            {isSaving ? "Updating…" : action.label}
                           </button>
                         )}
                         {status.toLowerCase() === "shipped" && !proofUrl && (

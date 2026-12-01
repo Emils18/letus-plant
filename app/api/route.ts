@@ -225,7 +225,7 @@ export async function POST(request: NextRequest) {
               user_id: order.user_id,
               order_id: String(body.orderId || ""),
               title: "GCash Payment Confirmed",
-              message: `The farmer confirmed payment for order ${order.order_code || body.orderId}. Your order is now Confirmed and being processed.`,
+              message: `The farmer confirmed payment for order ${order.order_code || body.orderId}. The order is ready for the farmer to accept and prepare.`,
               type: "delivery_update",
               is_read: false,
             });
@@ -233,7 +233,7 @@ export async function POST(request: NextRequest) {
           }
         }
       }
-      return json({ success: true, paymentStatus: type === "buyer-mark-gcash-sent" ? "Awaiting Farmer Confirmation" : type === "farmer-confirm-gcash" ? "Paid" : undefined, orderStatus: type === "farmer-confirm-gcash" ? "Confirmed" : undefined, cancelled: type === "buyer-cancel-unpaid-order" });
+      return json({ success: true, paymentStatus: type === "buyer-mark-gcash-sent" ? "Awaiting Farmer Confirmation" : type === "farmer-confirm-gcash" ? "Paid" : undefined, cancelled: type === "buyer-cancel-unpaid-order" });
     }
 
     if (type === "create-order") {
