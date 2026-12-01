@@ -209,7 +209,7 @@ export async function POST(request: NextRequest) {
               user_id: order.user_id,
               order_id: String(body.orderId || ""),
               title: "Farmer Accepted Your Order",
-              message: "The farmer accepted your order request. Open your order to view the GCash QR code and payment amount.",
+              message: "Your order request was accepted. The farmer QR, GCash number, and exact amount are ready in Orders. Pay there, then select I paid - ask farmer to verify to notify the farmer.",
               type: "new_order",
               is_read: false,
             });
