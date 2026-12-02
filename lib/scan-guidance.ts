@@ -33,6 +33,28 @@ export function scanGuidance(value?: string | null) {
   return Object.hasOwn(catalog, key) ? catalog[key as keyof typeof catalog] : null;
 }
 
+export function diseaseTutorial(value?: string | null) {
+  switch (scanClass(value)) {
+    case "downy mildew":
+      return {
+        title: "Watch the lettuce Downy Mildew tutorial",
+        url: "https://www.youtube.com/watch?v=e9aEdVjlj-s",
+      };
+    case "powdery mildew":
+      return {
+        title: "Watch the lettuce Powdery Mildew tutorial",
+        url: "https://www.youtube.com/watch?v=fhbE7PrBpUY",
+      };
+    case "septoria blight":
+      return {
+        title: "Watch the lettuce Septoria leaf spot tutorial",
+        url: "https://www.youtube.com/watch?v=UBgZrgPcSPE&t=127s",
+      };
+    default:
+      return null;
+  }
+}
+
 export function scanConfidencePercent(raw?: string | number | null) {
   if (raw == null) return null;
   const text = String(raw).trim();

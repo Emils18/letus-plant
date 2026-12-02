@@ -45,6 +45,7 @@ dependencies:
   image: ^4.10.1
   usb_serial: 0.5.2
   shared_preferences: ^2.5.5
+  url_launcher: ^6.3.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

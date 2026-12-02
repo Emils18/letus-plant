@@ -1,4 +1,4 @@
-import { reportGuidance, scanConfidencePercent, type ScanRecord } from "@/lib/scan-guidance";
+import { diseaseTutorial, reportGuidance, scanConfidencePercent, type ScanRecord } from "@/lib/scan-guidance";
 
 export function ScanReportDetails({
   log,
@@ -11,6 +11,7 @@ export function ScanReportDetails({
 }) {
   const report = reportGuidance(log);
   const disease = (log.disease_name || log.result || "Unknown result").replaceAll("_", " ");
+  const tutorial = diseaseTutorial(log.disease_name || log.result);
   const resultClass = (log.disease_name || log.result || "").toLowerCase().replace(/[\s_-]+/g, " ").trim();
   const healthy = ["healthy", "none", "none detected", "no disease"].includes(resultClass);
   const supported = healthy || ["downy mildew", "powdery mildew", "septoria blight", "septoria leaf spot", "septoria"].includes(resultClass);
@@ -53,6 +54,11 @@ export function ScanReportDetails({
               {report.treatments.map((step, index) => <li key={index}>{step}</li>)}
             </ul>
           ) : <p>No management guidance was saved.</p>}
+          {tutorial && (
+            <a href={tutorial.url} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-11 items-center rounded-full border border-green-200 px-4 py-2 font-bold text-[#2F6B3B] underline underline-offset-2 hover:bg-green-50">
+              {tutorial.title}
+            </a>
+          )}
         </div>
         <div className={`rounded-xl border p-3 ${light ? "border-green-100 bg-[#F7FBF6]" : "border-white/10 bg-white/[0.05]"}`}>
           <p className={`font-bold ${heading}`}>Selling guidance</p>
