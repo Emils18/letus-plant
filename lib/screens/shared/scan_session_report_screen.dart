@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class ScanSessionReportScreen extends StatelessWidget {
   const ScanSessionReportScreen({
@@ -259,6 +260,38 @@ class ScanSessionReportScreen extends StatelessWidget {
     if (value == 'powdery mildew') return ['Remove badly affected leaves and clear crop debris.', 'Improve airflow and inspect both sides of nearby leaves.', 'Ask a local agriculture technician about approved lettuce treatments if it spreads.'];
     if (value.contains('septoria')) return ['Remove spotted leaves and clear diseased debris.', 'Water near roots to reduce splashing and avoid handling wet plants.', 'Inspect nearby lettuce and seek local crop advice if spots continue.'];
     return ['Set this lettuce aside for inspection.', 'Compare the result with the plant in good light.', 'Ask a local agriculture technician if symptoms remain unclear.'];
+  }
+
+  Map<String, String> _tutorialReference(String disease) {
+    final value = _normalize(disease);
+    if (value == 'downy mildew') {
+      return {'title': 'Downy mildew management guide', 'url': 'https://ipm.ucanr.edu/agriculture/lettuce/downy-mildew/'};
+    }
+    if (value == 'powdery mildew') {
+      return {'title': 'Powdery mildew management guide', 'url': 'https://ipm.ucanr.edu/agriculture/lettuce/powdery-mildew/'};
+    }
+    if (value == 'septoria blight' || value == 'septoria leaf spot' || value == 'septoria') {
+      return {'title': 'Lettuce Septoria blight guide', 'url': 'https://www.umass.edu/agriculture-food-environment/es/vegetable/fact-sheets/lettuce-septoria-blight'};
+    }
+    return {'title': 'General lettuce care and IPM guide', 'url': 'https://ipm.ucanr.edu/agriculture/lettuce/'};
+  }
+
+  Widget _tutorialLink(String disease) {
+    final tutorial = _tutorialReference(disease);
+    return OutlinedButton.icon(
+      onPressed: () async {
+        await launchUrl(Uri.parse(tutorial['url']!), mode: LaunchMode.externalApplication);
+      },
+      icon: const Icon(Icons.open_in_new_rounded, size: 18),
+      label: Text(tutorial['title']!),
+      style: OutlinedButton.styleFrom(
+        alignment: Alignment.centerLeft,
+        foregroundColor: const Color(0xFF176B35),
+        side: const BorderSide(color: Color(0xFFB8DEC0)),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        textStyle: const TextStyle(fontWeight: FontWeight.w800),
+      ),
+    );
   }
   // COLOR
   // ============================================================
@@ -1687,7 +1720,9 @@ class ScanSessionReportScreen extends StatelessWidget {
           const SizedBox(height: 6),
           ..._recommendations(disease).map((step) => Padding(padding: const EdgeInsets.only(bottom: 5), child: Text('• $step', style: const TextStyle(fontSize: 14, height: 1.45, color: Color(0xFF526254))))),
           const SizedBox(height: 10),
-          Container(width: double.infinity, padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xFFEAF4EB), borderRadius: BorderRadius.circular(14)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Selling guidance', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)), const SizedBox(height: 5), Text(healthy ? 'Visually Healthy — Inspect Before Selling' : 'Hold for Inspection', style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 4), Text(healthy ? 'Inspect the whole lettuce and follow normal handling practices before selling.' : 'Keep it separate and do not sell visibly diseased or spoiled produce.', style: const TextStyle(height: 1.4)), const SizedBox(height: 4), const Text('An AI image result cannot guarantee food safety.', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600))])),
+          Align(alignment: Alignment.centerLeft, child: _tutorialLink(disease)),
+          const SizedBox(height: 8),
+          Container(width: double.infinity, padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xFFEAF4EB), borderRadius: BorderRadius.circular(14)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Selling guidance', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15)), const SizedBox(height: 5), Text(healthy ? 'Visually Healthy - Inspect Before Selling' : 'Hold for Inspection', style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(height: 4), Text(healthy ? 'Inspect the whole lettuce and follow normal handling practices before selling.' : 'Keep it separate and do not sell visibly diseased or spoiled produce.', style: const TextStyle(height: 1.4)), const SizedBox(height: 4), const Text('An AI image result cannot guarantee food safety.', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600))])),
         ],
       ),
     );

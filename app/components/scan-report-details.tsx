@@ -15,6 +15,13 @@ export function ScanReportDetails({
   const healthy = ["healthy", "none", "none detected", "no disease"].includes(resultClass);
   const supported = healthy || ["downy mildew", "powdery mildew", "septoria blight", "septoria leaf spot", "septoria"].includes(resultClass);
   const sellingLabel = healthy ? "Visually Healthy — Inspect Before Selling" : supported ? "Hold for Inspection" : "Hold for Inspection";
+  const tutorial = resultClass === "downy mildew"
+    ? { label: "Downy mildew management guide", href: "https://ipm.ucanr.edu/agriculture/lettuce/downy-mildew/" }
+    : resultClass === "powdery mildew"
+      ? { label: "Powdery mildew management guide", href: "https://ipm.ucanr.edu/agriculture/lettuce/powdery-mildew/" }
+      : ["septoria blight", "septoria leaf spot", "septoria"].includes(resultClass)
+        ? { label: "Lettuce Septoria blight guide", href: "https://www.umass.edu/agriculture-food-environment/es/vegetable/fact-sheets/lettuce-septoria-blight" }
+        : { label: "General lettuce care and IPM guide", href: "https://ipm.ucanr.edu/agriculture/lettuce/" };
   const confidence = scanConfidencePercent(log.confidence_score ?? log.confidence);
   const date = log.captured_at || log.created_at;
   const temperature = log.temperature ?? log.temp;
@@ -53,6 +60,9 @@ export function ScanReportDetails({
               {report.treatments.map((step, index) => <li key={index}>{step}</li>)}
             </ul>
           ) : <p>No management guidance was saved.</p>}
+          <a href={tutorial.href} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center rounded-xl border border-green-200 bg-[#F7FBF6] px-4 py-2 font-bold text-[#176B35] underline decoration-green-400 underline-offset-2 hover:bg-green-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2F6B3B]">
+            {tutorial.label} ↗
+          </a>
         </div>
         <div className={`rounded-xl border p-3 ${light ? "border-green-100 bg-[#F7FBF6]" : "border-white/10 bg-white/[0.05]"}`}>
           <p className={`font-bold ${heading}`}>Selling guidance</p>

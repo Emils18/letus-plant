@@ -189,6 +189,10 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
 
   void _addToCart(Map<String, dynamic> product) {
     final productId = product['id'];
+    if (_toInt(product['stock']) <= 0) {
+      _showMessage('This product is out of stock.', isError: true);
+      return;
+    }
 
     final existingIndex = _cart.indexWhere(
       (item) => item['id'] == productId,
@@ -515,7 +519,7 @@ Future<_CheckoutInfo?> _showCheckoutDialog() {
                     children: [
                       _buildBadge(badge),
                       _buildBadge(category),
-                      _buildBadge('Stock: $stock'),
+                      _buildStockBadge(stock),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -602,14 +606,16 @@ Future<_CheckoutInfo?> _showCheckoutDialog() {
                                   Navigator.pop(context);
                                   _addToCart(product);
                                 },
-                          icon: const Icon(Icons.add_shopping_cart_rounded),
-                          label: const Text(
-                            'Add to Cart',
+                          icon: Icon(stock <= 0 ? Icons.remove_shopping_cart_rounded : Icons.add_shopping_cart_rounded),
+                          label: Text(
+                            stock <= 0 ? 'Out of Stock' : 'Add to Cart',
                             style: TextStyle(fontWeight: FontWeight.w900),
                           ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF5DBB63),
                             foregroundColor: const Color(0xFF0A110D),
+                            disabledBackgroundColor: const Color(0xFFFFE4E6),
+                            disabledForegroundColor: const Color(0xFF9F1239),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(18),
                             ),
@@ -984,7 +990,7 @@ Widget _buildSearchAndFilters() {
                 Positioned(
                   top: 14,
                   right: 14,
-                  child: _buildBadge('Stock: $stock'),
+                  child: _buildStockBadge(stock),
                 ),
               ],
             ),
@@ -1048,16 +1054,22 @@ Widget _buildSearchAndFilters() {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF2F6B3B),
                           foregroundColor: Colors.white,
+                          disabledBackgroundColor: const Color(0xFFFFE4E6),
+                          disabledForegroundColor: const Color(0xFF9F1239),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(18),
                           ),
                         ),
-                        child: const Text(
-                          'Add',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(stock <= 0 ? Icons.remove_shopping_cart_rounded : Icons.add_shopping_cart_rounded, size: 17),
+                            const SizedBox(width: 5),
+                            Text(
+                              stock <= 0 ? 'Out of Stock' : 'Add',
+                              style: const TextStyle(fontWeight: FontWeight.w900),
+                            ),
+                          ],
                       ),
                     ],
                   ),
@@ -1518,6 +1530,15 @@ Widget _buildSearchAndFilters() {
           fontWeight: FontWeight.w900,
         ),
       ),
+    );
+  }
+
+  Widget _buildStockBadge(int stock) {
+    if (stock > 0) return _buildBadge('Stock: $stock');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(color: const Color(0xFFFFE4E6), borderRadius: BorderRadius.circular(30)),
+      child: const Text('Out of Stock', style: TextStyle(color: Color(0xFF9F1239), fontSize: 11, fontWeight: FontWeight.w900)),
     );
   }
 

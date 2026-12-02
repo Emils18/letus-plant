@@ -11,7 +11,8 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> with SingleTickerProviderStateMixin {
-  final _fullNameController = TextEditingController();
+  final _firstNameController = TextEditingController();
+  final _lastNameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _authService = AuthService();
@@ -36,19 +37,22 @@ class _RegisterScreenState extends State<RegisterScreen> with SingleTickerProvid
   @override
   void dispose() {
     _animController.dispose();
-    _fullNameController.dispose();
+    _firstNameController.dispose();
+    _lastNameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
   Future<void> _register() async {
-    final fullName = _fullNameController.text.trim();
+    final firstName = _firstNameController.text.trim();
+    final lastName = _lastNameController.text.trim();
+    final fullName = '$firstName $lastName'.trim();
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
 
-    if (fullName.isEmpty || email.isEmpty || password.isEmpty) {
-      _showSnackBar('Please complete all fields.', isError: true);
+    if (firstName.isEmpty || lastName.isEmpty || email.isEmpty || password.isEmpty) {
+      _showSnackBar('Please enter your first name, last name, email, and password.', isError: true);
       return;
     }
 
@@ -146,7 +150,9 @@ class _RegisterScreenState extends State<RegisterScreen> with SingleTickerProvid
                             children: [
                               _buildRoleSelector(),
                               const SizedBox(height: 16),
-                              _buildTextField(controller: _fullNameController, icon: Icons.person_rounded, hint: 'Full Name'),
+                              _buildTextField(controller: _firstNameController, icon: Icons.person_rounded, hint: 'First Name'),
+                              const SizedBox(height: 12),
+                              _buildTextField(controller: _lastNameController, icon: Icons.person_outline_rounded, hint: 'Last Name'),
                               const SizedBox(height: 16),
                               _buildTextField(controller: _emailController, icon: Icons.email_rounded, hint: 'Email Address', isEmail: true),
                               const SizedBox(height: 16),

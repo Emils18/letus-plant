@@ -275,7 +275,7 @@ export default function HomePage() {
   const [checkoutForm, setCheckoutForm] = useState({
     fullName: "", email: "", phone: "", address: "", city: "", postalCode: "", paymentMethod: "Cash on Delivery", deliveryMethod: "Delivery",
   });
-  const [authForm, setAuthForm] = useState({ name: "", email: "", password: "" });
+  const [authForm, setAuthForm] = useState({ firstName: "", lastName: "", email: "", password: "" });
   const [message, setMessage] = useState("");
   const [loadingOrder, setLoadingOrder] = useState(false);
 const [confirmingReceivedOrderId, setConfirmingReceivedOrderId] = useState("");
@@ -1008,6 +1008,10 @@ const [sellForm, setSellForm] = useState({
       showNotification("Farmer accounts can view products but cannot buy.");
       return;
     }
+    if (Number(product.stock) <= 0) {
+      showNotification("This product is out of stock.");
+      return;
+    }
     const currentFarmerIds = new Set(cart.map((item) => item.farmerId).filter(Boolean));
     if (product.farmerId && currentFarmerIds.size > 0 && !currentFarmerIds.has(product.farmerId)) {
       showNotification("Please checkout products from one farmer at a time.");
@@ -1096,7 +1100,7 @@ const [sellForm, setSellForm] = useState({
     } else {
       showNotification("Password reset link sent! Check your inbox.");
       setAuthOpen(false);
-      setAuthForm({ name: "", email: "", password: "" });
+      setAuthForm({ firstName: "", lastName: "", email: "", password: "" });
     }
     setAuthLoading(false);
   }
@@ -1107,15 +1111,17 @@ const [sellForm, setSellForm] = useState({
       await handleResetRequest();
       return;
     }
-    const cleanName = authForm.name.trim();
+    const firstName = authForm.firstName.trim();
+    const lastName = authForm.lastName.trim();
+    const cleanName = `${firstName} ${lastName}`.trim();
     const cleanEmail = authForm.email.trim();
     const cleanPassword = authForm.password;
     if (!cleanEmail || !cleanPassword) {
       showNotification("Email and password required.");
       return;
     }
-    if (authMode === "register" && !cleanName) {
-      showNotification("Name is required.");
+    if (authMode === "register" && (!firstName || !lastName)) {
+      showNotification("Enter both your first name and last name.");
       return;
     }
     if (authMode === "register" && cleanPassword.length < 6) {
@@ -1162,7 +1168,7 @@ const [sellForm, setSellForm] = useState({
       }
       setAccount({ id: data.user.id, name: cleanName, email: normalizedEmail, role: "buyer" });
       setAuthOpen(false);
-      setAuthForm({ name: "", email: "", password: "" });
+      setAuthForm({ firstName: "", lastName: "", email: "", password: "" });
       showNotification("Welcome to GreenGuard AI!");
       setAuthLoading(false);
       return;
@@ -1189,7 +1195,7 @@ const [sellForm, setSellForm] = useState({
     const role = String(profile?.role || data.user.user_metadata?.role || "buyer").toLowerCase();
     if (role === "admin") {
       setAuthOpen(false);
-      setAuthForm({ name: "", email: "", password: "" });
+      setAuthForm({ firstName: "", lastName: "", email: "", password: "" });
       setAuthLoading(false);
       router.push("/admin");
       return;
@@ -1217,7 +1223,7 @@ const [sellForm, setSellForm] = useState({
       showNotification("Welcome back!");
     }
     setAuthOpen(false);
-    setAuthForm({ name: "", email: "", password: "" });
+    setAuthForm({ firstName: "", lastName: "", email: "", password: "" });
     setAuthLoading(false);
   }
 
@@ -2519,9 +2525,11 @@ const renderHome = () => (
           <div key={product.id} className="group flex flex-col rounded-[32px] bg-white p-3 shadow-sm ring-1 ring-black/5 transition-all duration-500 hover:-translate-y-3 hover:shadow-2xl hover:shadow-green-900/10 animate-in slide-in-from-bottom-8 fade-in fill-mode-both" style={{ animationDelay: `${i * 50}ms` }}>
             <div className="relative h-64 w-full overflow-hidden rounded-[24px]">
               <div className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-110" style={{ backgroundImage: `url(${product.image})` }} />
-              <div className="absolute right-4 top-4 flex items-center">
-                <span className="rounded-full bg-black/50 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md">Stock: {product.stock}</span>
-              </div>
+              {Number(product.stock) <= 0 ? (
+                <span className="absolute left-4 top-4 rounded-full bg-red-700 px-3 py-1.5 text-xs font-black text-white shadow-md">Out of Stock</span>
+              ) : (
+                <span className="absolute right-4 top-4 rounded-full bg-black/60 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md">Stock: {product.stock}</span>
+              )}
             </div>
 
             <div className="flex flex-1 flex-col p-5">
@@ -2534,8 +2542,12 @@ const renderHome = () => (
                 <div className="flex gap-2">
                   <button onClick={() => setSelectedProduct(product)} className="flex h-12 w-12 items-center justify-center rounded-full bg-green-50 text-[#2F6B3B] transition-colors hover:bg-green-100">👁</button>
                   {!isFarmer && (
-                    <button onClick={() => addToCart(product)} disabled={product.stock === 0} className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2F6B3B] text-white shadow-[0_8px_16px_rgba(47,107,59,0.3)] transition-all duration-300 hover:scale-110 active:scale-95 disabled:opacity-50 disabled:hover:scale-100">
-                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" /></svg>
+                    <button onClick={() => addToCart(product)} disabled={Number(product.stock) <= 0} aria-label={Number(product.stock) <= 0 ? `${product.name} is out of stock` : `Add ${product.name} to cart`} title={Number(product.stock) <= 0 ? "Out of stock" : "Add to cart"} className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2F6B3B] text-white shadow-[0_8px_16px_rgba(47,107,59,0.3)] transition-all duration-300 hover:scale-110 active:scale-95 disabled:cursor-not-allowed disabled:bg-gray-400 disabled:opacity-100 disabled:shadow-none disabled:hover:scale-100">
+                      {Number(product.stock) <= 0 ? (
+                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.25} d="M3 3h2l2.2 11.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 1.9-1.4L21 8H7M4 4l16 16" /></svg>
+                      ) : (
+                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" /></svg>
+                      )}
                     </button>
                   )}
                 </div>
@@ -2876,7 +2888,12 @@ const renderHome = () => (
               </div>
 
               <form onSubmit={handleAuthSubmit} className="mt-8 space-y-5">
-                {authMode === "register" && <input value={authForm.name} onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })} placeholder="Full Name" className="w-full rounded-2xl border border-green-100 bg-[#F7FBF6] px-6 py-4 text-sm font-bold outline-none focus:border-[#2F6B3B] focus:bg-white" />}
+                {authMode === "register" && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <input autoComplete="given-name" value={authForm.firstName} onChange={(e) => setAuthForm({ ...authForm, firstName: e.target.value })} placeholder="First Name" aria-label="First Name" required className="w-full rounded-2xl border border-green-100 bg-[#F7FBF6] px-5 py-4 text-sm font-bold outline-none focus:border-[#2F6B3B] focus:bg-white" />
+                    <input autoComplete="family-name" value={authForm.lastName} onChange={(e) => setAuthForm({ ...authForm, lastName: e.target.value })} placeholder="Last Name" aria-label="Last Name" required className="w-full rounded-2xl border border-green-100 bg-[#F7FBF6] px-5 py-4 text-sm font-bold outline-none focus:border-[#2F6B3B] focus:bg-white" />
+                  </div>
+                )}
                 <input type="email" value={authForm.email} onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })} placeholder="Email" className="w-full rounded-2xl border border-green-100 bg-[#F7FBF6] px-6 py-4 text-sm font-bold outline-none focus:border-[#2F6B3B] focus:bg-white" />
                 {authMode !== "reset" && <input type="password" value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} placeholder="Password" className="w-full rounded-2xl border border-green-100 bg-[#F7FBF6] px-6 py-4 text-sm font-bold outline-none focus:border-[#2F6B3B] focus:bg-white" />}
                 <button type="submit" disabled={authLoading} className="mt-3 w-full rounded-full bg-[#2F6B3B] py-4 text-sm font-black text-white shadow-lg transition hover:-translate-y-0.5 hover:bg-[#1E2A1F] disabled:opacity-60">
@@ -2903,6 +2920,7 @@ const renderHome = () => (
                 <div>
                   <p className="text-xs font-black uppercase tracking-[2px] text-[#2F6B3B]">{selectedProduct.category}</p>
                   <h2 className="mt-2 text-3xl font-black text-[#1E2A1F]">{selectedProduct.name}</h2>
+                <div className="mt-3"><StatusPill text={Number(selectedProduct.stock) <= 0 ? "Out of Stock" : `Stock: ${selectedProduct.stock}`} /></div>
                   <p className="mt-2 text-sm font-bold text-[#5C6B5D]">Farmer: {selectedProduct.farmer}</p>
                 </div>
                 <button onClick={() => setSelectedProduct(null)} className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 font-black">×</button>
@@ -2910,7 +2928,7 @@ const renderHome = () => (
               <p className="mt-6 leading-7 text-[#5C6B5D]">{selectedProduct.freshnessInfo}</p>
               <div className="mt-8 flex items-center justify-between">
                 <p className="text-4xl font-black text-[#2F6B3B]">₱{selectedProduct.price}</p>
-                {!isFarmer && <button onClick={() => { addToCart(selectedProduct); setSelectedProduct(null); }} disabled={selectedProduct.stock === 0} className="rounded-full bg-[#2F6B3B] px-7 py-3.5 text-sm font-black text-white disabled:opacity-50">Add to Cart</button>}
+                {!isFarmer && <button onClick={() => { addToCart(selectedProduct); if (Number(selectedProduct.stock) > 0) setSelectedProduct(null); }} disabled={Number(selectedProduct.stock) <= 0} className="rounded-full bg-[#2F6B3B] px-7 py-3.5 text-sm font-black text-white disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-red-800">{Number(selectedProduct.stock) <= 0 ? "Out of Stock" : "Add to Cart"}</button>}
               </div>
             </div>
           </div>
