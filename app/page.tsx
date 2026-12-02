@@ -264,6 +264,8 @@ export default function HomePage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const checkoutFarmerId = cart[0]?.farmerId ? String(cart[0].farmerId) : "";
+  const [checkoutGcashAvailable, setCheckoutGcashAvailable] = useState<boolean | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All Categories");
@@ -317,6 +319,28 @@ useEffect(() => {
   setDeliveryProofPreviewUrl(previewUrl);
   return () => URL.revokeObjectURL(previewUrl);
 }, [selectedDeliveryProof]);
+
+useEffect(() => {
+  let active = true;
+  if (!checkoutFarmerId || account?.role !== "buyer") {
+    setCheckoutGcashAvailable(null);
+    return () => { active = false; };
+  }
+  setCheckoutGcashAvailable(null);
+  void supabase.rpc("farmer_has_gcash_details", { p_farmer_id: checkoutFarmerId }).then(({ data, error }) => {
+    if (active) setCheckoutGcashAvailable(!error && data === true);
+  });
+  return () => { active = false; };
+}, [checkoutFarmerId, account?.id, account?.role]);
+
+useEffect(() => {
+  if (checkoutForm.paymentMethod === "GCash" && checkoutGcashAvailable !== true) {
+    setCheckoutForm((previous) => ({
+      ...previous,
+      paymentMethod: previous.deliveryMethod === "Delivery" ? "Cash on Delivery" : "Cash on Pickup",
+    }));
+  }
+}, [checkoutForm.deliveryMethod, checkoutForm.paymentMethod, checkoutGcashAvailable]);
 
 const [healthLogs, setHealthLogs] =
   useState<HealthLog[]>([]);
@@ -1513,6 +1537,10 @@ async function cleanupDeletedProductImages(product: FarmerProduct, farmerId: str
       showNotification("Your cart is empty");
       return;
     }
+    if (checkoutForm.paymentMethod === "GCash" && checkoutGcashAvailable !== true) {
+      showNotification("GCash is unavailable until this farmer saves a valid GCash number and QR code.");
+      return;
+    }
     const checkoutFarmerIds = new Set(cart.map((item) => item.farmerId).filter(Boolean));
     if (checkoutFarmerIds.size > 1) {
       showNotification("Please checkout products from one farmer at a time.");
@@ -2630,8 +2658,8 @@ const renderHome = () => (
               <p className="mb-3 text-xs font-black uppercase tracking-[2px] text-gray-500">Payment Method</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 {([checkoutForm.deliveryMethod === "Delivery" ? "Cash on Delivery" : "Cash on Pickup", "GCash"] as const).map((method) => (
-                  <button key={method} type="button" onClick={() => setCheckoutForm((previous) => ({ ...previous, paymentMethod: method }))} className={`rounded-2xl border px-5 py-4 text-left text-sm font-black ${checkoutForm.paymentMethod === method ? "border-[#2F6B3B] bg-green-50 text-[#2F6B3B]" : "border-gray-100 bg-gray-50 text-gray-600"}`}>
-                    {method}<span className="mt-1 block text-xs font-medium text-gray-500">{method === "GCash" ? "Pay the farmer directly using their QR or number." : "Pay the farmer when you receive or collect the order."}</span>
+                  <button key={method} type="button" disabled={method === "GCash" && checkoutGcashAvailable !== true} onClick={() => setCheckoutForm((previous) => ({ ...previous, paymentMethod: method }))} className={`rounded-2xl border px-5 py-4 text-left text-sm font-black disabled:cursor-not-allowed disabled:opacity-55 ${checkoutForm.paymentMethod === method ? "border-[#2F6B3B] bg-green-50 text-[#2F6B3B]" : "border-gray-100 bg-gray-50 text-gray-600"}`}>
+                    {method}<span className="mt-1 block text-xs font-medium text-gray-500">{method === "GCash" ? checkoutGcashAvailable === true ? "The farmer accepts your request before you can pay." : checkoutGcashAvailable === false ? "Unavailable: the farmer has not saved a GCash number and QR code." : "Checking whether the farmer has GCash details." : "Pay the farmer when you receive or collect the order."}</span>
                   </button>
                 ))}
               </div>
@@ -2653,7 +2681,7 @@ const renderHome = () => (
               </div>
             </div>
           </div>
-          <button onClick={handleCheckout} disabled={loadingOrder || cart.length === 0} className="mt-8 w-full rounded-full bg-[#2F6B3B] px-8 py-4 text-sm font-black text-white shadow-lg shadow-green-900/20 transition hover:-translate-y-1 hover:bg-[#1E2A1F] disabled:cursor-not-allowed disabled:opacity-50">
+          <button onClick={handleCheckout} disabled={loadingOrder || cart.length === 0 || (checkoutForm.paymentMethod === "GCash" && checkoutGcashAvailable !== true)} className="mt-8 w-full rounded-full bg-[#2F6B3B] px-8 py-4 text-sm font-black text-white shadow-lg shadow-green-900/20 transition hover:-translate-y-1 hover:bg-[#1E2A1F] disabled:cursor-not-allowed disabled:opacity-50">
                     {loadingOrder ? "Sending Request..." : checkoutForm.paymentMethod === "GCash" ? "Request Order — Pay After Acceptance" : "Place Order"}
           </button>
         </div>

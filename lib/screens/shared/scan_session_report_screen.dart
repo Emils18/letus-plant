@@ -265,13 +265,13 @@ class ScanSessionReportScreen extends StatelessWidget {
   Map<String, String> _tutorialReference(String disease) {
     final value = _normalize(disease);
     if (value == 'downy mildew') {
-      return {'title': 'Downy mildew management guide', 'url': 'https://ipm.ucanr.edu/agriculture/lettuce/downy-mildew/'};
+      return {'title': 'Watch: Downy Mildew in lettuce', 'url': 'https://www.youtube.com/watch?v=e9aEdVjlj-s'};
     }
     if (value == 'powdery mildew') {
-      return {'title': 'Powdery mildew management guide', 'url': 'https://ipm.ucanr.edu/agriculture/lettuce/powdery-mildew/'};
+      return {'title': 'Watch: Powdery Mildew in lettuce', 'url': 'https://www.youtube.com/watch?v=fhbE7PrBpUY'};
     }
     if (value == 'septoria blight' || value == 'septoria leaf spot' || value == 'septoria') {
-      return {'title': 'Lettuce Septoria blight guide', 'url': 'https://www.umass.edu/agriculture-food-environment/es/vegetable/fact-sheets/lettuce-septoria-blight'};
+      return {'title': 'Watch: Septoria leaf spot in lettuce', 'url': 'https://www.youtube.com/watch?v=UBgZrgPcSPE&t=127s'};
     }
     return {'title': 'General lettuce care and IPM guide', 'url': 'https://ipm.ucanr.edu/agriculture/lettuce/'};
   }

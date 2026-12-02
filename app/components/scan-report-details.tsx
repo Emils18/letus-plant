@@ -16,11 +16,11 @@ export function ScanReportDetails({
   const supported = healthy || ["downy mildew", "powdery mildew", "septoria blight", "septoria leaf spot", "septoria"].includes(resultClass);
   const sellingLabel = healthy ? "Visually Healthy — Inspect Before Selling" : supported ? "Hold for Inspection" : "Hold for Inspection";
   const tutorial = resultClass === "downy mildew"
-    ? { label: "Downy mildew management guide", href: "https://ipm.ucanr.edu/agriculture/lettuce/downy-mildew/" }
+    ? { label: "Watch: Downy Mildew in lettuce", href: "https://www.youtube.com/watch?v=e9aEdVjlj-s" }
     : resultClass === "powdery mildew"
-      ? { label: "Powdery mildew management guide", href: "https://ipm.ucanr.edu/agriculture/lettuce/powdery-mildew/" }
+      ? { label: "Watch: Powdery Mildew in lettuce", href: "https://www.youtube.com/watch?v=fhbE7PrBpUY" }
       : ["septoria blight", "septoria leaf spot", "septoria"].includes(resultClass)
-        ? { label: "Lettuce Septoria blight guide", href: "https://www.umass.edu/agriculture-food-environment/es/vegetable/fact-sheets/lettuce-septoria-blight" }
+        ? { label: "Watch: Septoria leaf spot in lettuce", href: "https://www.youtube.com/watch?v=UBgZrgPcSPE&t=127s" }
         : { label: "General lettuce care and IPM guide", href: "https://ipm.ucanr.edu/agriculture/lettuce/" };
   const confidence = scanConfidencePercent(log.confidence_score ?? log.confidence);
   const date = log.captured_at || log.created_at;
