@@ -25,6 +25,7 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
   bool _isLoadingProducts = true;
   bool _isLoadingOrders = true;
   bool _isCheckingOut = false;
+  final Set<String> _cancellingOrderIds = <String>{};
 
   String _selectedCategory = 'All';
 
@@ -185,6 +186,35 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
 
     _showMessage('Order marked as received.');
     await _loadOrders();
+  }
+
+  Future<void> _cancelUnpaidOrder(Map<String, dynamic> order) async {
+    final orderId = order['id']?.toString() ?? '';
+    if (orderId.isEmpty || _cancellingOrderIds.contains(orderId)) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel order?'),
+        content: const Text('You can cancel this order before paying. The order will be marked cancelled and the reserved stock returned.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep order')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Cancel order')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() => _cancellingOrderIds.add(orderId));
+    final error = await _orderService.cancelUnpaidBuyerOrder(orderId);
+    if (!mounted) return;
+    setState(() => _cancellingOrderIds.remove(orderId));
+    if (error != null) {
+      _showMessage(error, isError: true);
+      return;
+    }
+    _showMessage('Unpaid order cancelled. The reserved stock was returned.');
+    await Future.wait([_loadOrders(), _loadProducts()]);
   }
 
   void _addToCart(Map<String, dynamic> product) {
@@ -1314,6 +1344,8 @@ Widget _buildSearchAndFilters() {
           final orderId = _shortOrderId(order);
           final status = order['status']?.toString() ?? 'Pending';
           final paymentStatus = order['payment_status']?.toString() ?? 'Unpaid';
+          final canCancelBeforePayment = status.toLowerCase() == 'pending' &&
+              ['unpaid', 'to be agreed in person'].contains(paymentStatus.toLowerCase());
           final deliveryStatus = order['delivery_status']?.toString() ?? status;
           final total = _toDouble(order['total_amount']);
           final confirmedReceived = order['confirmed_received'] == true;
@@ -1413,6 +1445,26 @@ Widget _buildSearchAndFilters() {
                     if (confirmedReceived) _buildStatusPill('Received'),
                   ],
                 ),
+                if (canCancelBeforePayment) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _cancellingOrderIds.contains(order['id']?.toString())
+                          ? null
+                          : () => _cancelUnpaidOrder(order),
+                      icon: const Icon(Icons.cancel_outlined),
+                      label: Text(_cancellingOrderIds.contains(order['id']?.toString())
+                          ? 'Cancelling…'
+                          : 'Cancel order before payment'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF9F1239),
+                        side: const BorderSide(color: Color(0xFFFDA4AF)),
+                        minimumSize: const Size(double.infinity, 48),
+                      ),
+                    ),
+                  ),
+                ],
                 if (proofUrl != null && proofUrl.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   ClipRRect(

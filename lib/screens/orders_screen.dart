@@ -155,6 +155,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     0;
                 final deliveryMethod =
                     order['delivery_method']?.toString() ?? 'Delivery';
+                final paymentMethod = order['payment_method']?.toString() ?? '';
+                final paymentStatus = order['payment_status']?.toString() ?? 'Unpaid';
+                final isGcash = paymentMethod.toLowerCase() == 'gcash';
 
                 final buyer =
                     order['shipping_name']?.toString().trim().isNotEmpty == true
@@ -249,7 +252,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         const SizedBox(height: 16),
 
                         // Full Process Buttons (Green Theme)
-                        if (status.toLowerCase() == 'pending')
+                        if (status.toLowerCase() == 'pending' && !isGcash)
                           ElevatedButton(
                             onPressed: () => _updateStatus(
                               order['id'].toString(),
@@ -269,6 +272,35 @@ class _OrdersScreenState extends State<OrdersScreen> {
                                 fontWeight: FontWeight.w900,
                               ),
                             ),
+                          ),
+
+                        if (status.toLowerCase() == 'pending' && isGcash &&
+                            paymentStatus == 'Awaiting Farmer Confirmation')
+                          ElevatedButton(
+                            onPressed: () => _confirmGcashReceived(order['id'].toString()),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF2F6B3B),
+                              minimumSize: const Size(double.infinity, 55),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                            ),
+                            child: const Text('Confirm GCash Received', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                          ),
+
+                        if (status.toLowerCase() == 'pending' && isGcash && paymentStatus == 'Unpaid')
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: Text('Waiting for the buyer to pay. The order cannot be prepared until payment is confirmed.', style: TextStyle(color: Color(0xFF59645B), fontWeight: FontWeight.w700)),
+                          ),
+
+                        if (status.toLowerCase() == 'pending' && isGcash && paymentStatus == 'Paid')
+                          ElevatedButton(
+                            onPressed: () => _updateStatus(order['id'].toString(), 'Preparing'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF5DBB63),
+                              minimumSize: const Size(double.infinity, 55),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                            ),
+                            child: const Text('Mark as Preparing', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
                           ),
 
                         if (status.toLowerCase() == 'confirmed')
@@ -370,6 +402,17 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Failed: $error')));
+    }
+  }
+
+  Future<void> _confirmGcashReceived(String orderId) async {
+    final error = await _orderService.confirmGcashReceived(orderId);
+    if (!mounted) return;
+    if (error == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Payment confirmed. The order is ready to prepare.')));
+      _refreshOrders();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed: $error')));
     }
   }
 

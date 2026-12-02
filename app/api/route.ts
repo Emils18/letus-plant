@@ -225,7 +225,7 @@ export async function POST(request: NextRequest) {
               user_id: order.user_id,
               order_id: String(body.orderId || ""),
               title: "GCash Payment Confirmed",
-              message: `The farmer confirmed payment for order ${order.order_code || body.orderId}. The order is ready for the farmer to accept and prepare.`,
+              message: `The farmer confirmed payment for order ${order.order_code || body.orderId}. The order is now confirmed and ready to prepare.`,
               type: "delivery_update",
               is_read: false,
             });

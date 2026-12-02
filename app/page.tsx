@@ -248,7 +248,10 @@ function statusTone(status?: string | null) {
   return "border-gray-200 bg-gray-50 text-gray-600";
 }
 
-function nextFarmerOrderAction(status?: string | null) {
+function nextFarmerOrderAction(status?: string | null, paymentMethod?: string | null, paymentStatus?: string | null) {
+  if ((status || "").toLowerCase() === "pending" && (paymentMethod || "").toLowerCase() === "gcash" && (paymentStatus || "").toLowerCase() === "paid") {
+    return { next: "Preparing", label: "Mark as preparing" };
+  }
   switch ((status || "").toLowerCase()) {
     case "pending": return { next: "Confirmed", label: "Accept order" };
     case "confirmed": return { next: "Preparing", label: "Mark as preparing" };
@@ -767,7 +770,7 @@ const [sellForm, setSellForm] = useState({
       if (!response.ok || !result.success) throw new Error(result.error || result.message || "Could not update GCash payment.");
       if (account?.role === "buyer") await loadOrders();
       if (account?.role === "farmer") await refreshFarmerOrders(account.id);
-      showNotification(action === "buyer-mark-gcash-sent" ? "Farmer notified. Waiting for payment confirmation." : "Payment confirmed. Accept the order to begin preparing it.");
+      showNotification(action === "buyer-mark-gcash-sent" ? "Farmer notified. Waiting for payment confirmation." : "Payment confirmed. The order is confirmed and ready to prepare.");
     } catch (error) {
       showNotification(error instanceof Error ? error.message : "Could not update GCash payment.");
     } finally { setPaymentActionOrderId(""); }
@@ -804,7 +807,7 @@ const [sellForm, setSellForm] = useState({
       showNotification("Confirm the GCash payment first. The transfer must be verified before processing this order.");
       return;
     }
-    if (nextFarmerOrderAction(order.status)?.next !== status) {
+    if (nextFarmerOrderAction(order.status, order.payment_method, order.payment_status)?.next !== status) {
       showNotification("This order status changed. Refresh and use the next available step.");
       return;
     }
@@ -2261,7 +2264,7 @@ const renderFarmerSellForm = () => {
         ) : (
           farmerOrders.map((order) => {
             const expanded = expandedFarmerOrderId === order.id;
-            const action = nextFarmerOrderAction(order.status);
+            const action = nextFarmerOrderAction(order.status, order.payment_method, order.payment_status);
             const proofUrl = order.proof_image_url || order.delivery_proof_url;
             const status = order.status || "Pending";
             const isSaving = savingFarmerOrderId === order.id;
@@ -2296,7 +2299,7 @@ const renderFarmerSellForm = () => {
                       {order.payment_status === "Awaiting Farmer Confirmation"
                         ? "Buyer reports payment: verify the transfer in your GCash account, then confirm receipt."
                         : order.payment_status === "Paid"
-                          ? "Payment verified: this order is ready to process."
+                          ? "Payment verified: mark this order as preparing to continue."
                           : "The buyer can pay now using your GCash QR or number. Confirm receipt after verifying the transfer."}
                     </p>
                     {order.payment_status === "Awaiting Farmer Confirmation" && (
@@ -2344,11 +2347,11 @@ const renderFarmerSellForm = () => {
                         <p className="text-xs font-black uppercase tracking-[2px] text-[#2F6B3B]">Current status action</p>
                         <p className="mt-2 text-sm leading-6 text-[#5C6B5D]">
                           {order.payment_method === "GCash" && order.payment_status === "Unpaid"
-                            ? "The buyer can pay now using your saved GCash QR or number. Verify the transfer before confirming receipt."
+                            ? "The buyer can pay using your saved GCash QR or number. Verify the transfer before confirming receipt."
                             : order.payment_method === "GCash" && order.payment_status === "Awaiting Farmer Confirmation"
                               ? "The buyer says they paid. Verify the transfer in your GCash account before confirming receipt."
                               : order.payment_method === "GCash" && order.payment_status === "Paid" && status.toLowerCase() === "pending"
-                                ? "Payment is confirmed. Accept the order, prepare it, mark it as shipped, then submit delivery proof."
+                                ? "Payment is confirmed. Mark the order as preparing, then mark it as shipped and submit delivery proof."
                                 : order.payment_method === "GCash" && order.payment_status === "Paid"
                                   ? "Payment is confirmed. Continue processing this order."
                                 : action
@@ -2367,16 +2370,6 @@ const renderFarmerSellForm = () => {
                             className="mt-4 w-full rounded-full bg-[#2F6B3B] px-5 py-3 text-sm font-black text-white transition hover:bg-[#1E2A1F] disabled:cursor-wait disabled:opacity-60"
                           >
                             {isSaving ? "Updating…" : action.label}
-                          </button>
-                        )}
-                        {action && order.payment_method === "GCash" && order.payment_status !== "Paid" && (
-                          <button
-                            type="button"
-                            disabled
-                            title="Confirm GCash receipt first to unlock this order step."
-                            className="mt-4 w-full cursor-not-allowed rounded-full border border-amber-200 bg-amber-50 px-5 py-3 text-sm font-black text-amber-800"
-                          >
-                            {action.label} — after payment confirmation
                           </button>
                         )}
                         {status.toLowerCase() === "shipped" && !proofUrl && (

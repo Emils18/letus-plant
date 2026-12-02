@@ -63,6 +63,40 @@ class OrderService {
     }
   }
 
+  Future<String?> cancelUnpaidBuyerOrder(String orderId) async {
+    try {
+      final changed = await supabase.rpc(
+        'buyer_cancel_unpaid_order',
+        params: {'p_order_id': orderId},
+      );
+      if (changed != true) {
+        return 'This order can no longer be cancelled. It may already be paid or processing.';
+      }
+      return null;
+    } on PostgrestException catch (error) {
+      return error.message;
+    } catch (error) {
+      return 'Could not cancel this order: $error';
+    }
+  }
+
+  Future<String?> confirmGcashReceived(String orderId) async {
+    try {
+      final changed = await supabase.rpc(
+        'farmer_confirm_gcash_received',
+        params: {'p_order_id': orderId},
+      );
+      if (changed != true) {
+        return 'Confirm the transfer and check product availability before continuing.';
+      }
+      return null;
+    } on PostgrestException catch (error) {
+      return error.message;
+    } catch (error) {
+      return 'Could not confirm the GCash transfer: $error';
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getFarmerOrders() async {
     final user = supabase.auth.currentUser;
 
@@ -313,7 +347,7 @@ class OrderService {
               'city': 'Cebu City',
               'postal_code': '6000',
               'payment_method': cleanPayment,
-              'payment_status': cleanPayment,
+              'payment_status': 'Unpaid',
               'delivery_method': 'Delivery',
               'delivery_status': 'Pending',
               'total_amount': totalAmount,
