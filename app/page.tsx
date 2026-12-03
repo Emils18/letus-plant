@@ -776,12 +776,21 @@ const [sellForm, setSellForm] = useState({
     } finally { setPaymentActionOrderId(""); }
   }
 
+  function canCancelUnpaidOrder(order: Order) {
+    const status = String(order.status || "").trim().toLowerCase();
+    const paymentStatus = String(order.paymentStatus || "Unpaid").trim().toLowerCase();
+    const unpaidStatuses = ["unpaid", "to be agreed in person", "gcash", "cash on delivery", "cash on pickup"];
+    return !["cancelled", "canceled"].includes(status) && unpaidStatuses.includes(paymentStatus);
+  }
+
   async function cancelUnpaidOrder(order: Order) {
     if (!account || account.role !== "buyer" || cancellingOrderId) return;
-    if (order.status.toLowerCase() !== "pending" || order.paymentStatus !== "Unpaid") {
-      showNotification("This order can only be cancelled before payment is submitted or processing begins.");
+    if (!canCancelUnpaidOrder(order)) {
+      showNotification("This order can only be cancelled before you submit or complete payment.");
       return;
     }
+    const orderLabel = order.orderCode || order.id.slice(0, 8).toUpperCase();
+    if (!window.confirm(`Cancel order #${orderLabel}? Continue only if you have not sent the GCash payment or paid the farmer. Transfers made outside this website cannot be reversed here.`)) return;
     setCancellingOrderId(order.id);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -2547,7 +2556,17 @@ const renderHome = () => (
             <div className="relative h-64 w-full overflow-hidden rounded-[24px]">
               <div className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-110" style={{ backgroundImage: `url(${product.image})` }} />
               {Number(product.stock) <= 0 ? (
-                <span className="absolute left-4 top-4 rounded-full bg-red-700 px-3 py-1.5 text-xs font-black text-white shadow-md">Out of Stock</span>
+                <div role="img" aria-label={`${product.name} is out of stock`} className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#14251a]/75 via-[#2F6B3B]/55 to-[#14251a]/75 px-5 backdrop-blur-[2px]">
+                  <div className="flex w-full max-w-sm items-center justify-center gap-4 rounded-3xl border border-white/60 bg-white/90 px-5 py-5 text-[#1E2A1F] shadow-2xl backdrop-blur-md">
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-700">
+                      <svg className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l2.2 11.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 1.9-1.4L21 8H7M4 4l16 16" /></svg>
+                    </span>
+                    <span className="text-left">
+                      <span className="block text-[10px] font-black uppercase tracking-[2px] text-[#718075]">Currently</span>
+                      <span className="block text-xl font-black uppercase leading-tight tracking-wide text-red-800 sm:text-2xl">Out of Stock</span>
+                    </span>
+                  </div>
+                </div>
               ) : (
                 <span className="absolute right-4 top-4 rounded-full bg-black/60 px-3 py-1.5 text-xs font-bold text-white backdrop-blur-md">Stock: {product.stock}</span>
               )}
@@ -2612,6 +2631,7 @@ const renderHome = () => (
                       <span className="w-4 text-center text-sm font-bold text-gray-900">{item.quantity}</span>
                       <button onClick={() => updateQuantity(item.id, 1)} className="flex h-7 w-7 items-center justify-center rounded-lg bg-white font-bold text-gray-600 shadow-sm ring-1 ring-black/5 transition-all hover:bg-gray-100 hover:text-gray-900 active:scale-95">+</button>
                     </div>
+                    <button type="button" onClick={() => updateQuantity(item.id, -item.quantity)} aria-label={`Remove ${item.name} from cart`} className="rounded-full px-2 py-1 text-xs font-bold text-red-700 hover:bg-red-50">Remove</button>
                   </div>
                 ))}
               </div>
@@ -2768,7 +2788,7 @@ const renderHome = () => (
                   </div>
                 </div>
               )}
-              {order.status.toLowerCase() === "pending" && order.paymentStatus === "Unpaid" && (
+              {canCancelUnpaidOrder(order) && (
                 <button
                   type="button"
                   onClick={() => void cancelUnpaidOrder(order)}
@@ -2935,7 +2955,21 @@ const renderHome = () => (
       {selectedProduct && (
         <div className="fixed inset-0 z-[180] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
           <div className="w-full max-w-2xl overflow-hidden rounded-[32px] bg-white shadow-2xl">
-            <div className="h-72 bg-cover bg-center" style={{ backgroundImage: `url(${selectedProduct.image})` }} />
+            <div className="relative h-72 bg-cover bg-center" style={{ backgroundImage: `url(${selectedProduct.image})` }}>
+              {Number(selectedProduct.stock) <= 0 && (
+                <div role="img" aria-label={`${selectedProduct.name} is out of stock`} className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#14251a]/75 via-[#2F6B3B]/55 to-[#14251a]/75 px-5 backdrop-blur-[2px]">
+                  <div className="flex items-center gap-4 rounded-3xl border border-white/70 bg-white/90 px-7 py-6 text-[#1E2A1F] shadow-2xl backdrop-blur-md sm:px-10">
+                    <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-700">
+                      <svg className="h-9 w-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l2.2 11.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 1.9-1.4L21 8H7M4 4l16 16" /></svg>
+                    </span>
+                    <span className="text-left">
+                      <span className="block text-xs font-black uppercase tracking-[2px] text-[#718075]">Currently</span>
+                      <span className="block text-2xl font-black uppercase leading-tight tracking-wide text-red-800 sm:text-3xl">Out of Stock</span>
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
             <div className="p-8">
               <div className="flex items-start justify-between gap-5">
                 <div>
