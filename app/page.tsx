@@ -2862,7 +2862,7 @@ const renderHome = () => (
     <main className="min-h-screen bg-[#F5FAF4] text-[#1E2A1F]">
       {/* FIXED NOTIFICATION - ALWAYS VISIBLE */}
       {message && (
-        <div className={ixed left-1/2 top-20 z-[999] -translate-x-1/2 flex items-center gap-3 rounded-2xl px-8 py-4 text-sm font-black text-white ring-1 ring-white/30 ${messageTone === "error" ? "bg-red-600 shadow-[0_20px_60px_rgba(220,38,38,0.45)]" : "bg-[#2F6B3B] shadow-[0_20px_60px_rgba(47,107,59,0.5)]"}}>
+        <div className={"fixed left-1/2 top-20 z-[999] -translate-x-1/2 flex items-center gap-3 rounded-2xl px-8 py-4 text-sm font-black text-white ring-1 ring-white/30 " + (messageTone === "error" ? "bg-red-600 shadow-[0_20px_60px_rgba(220,38,38,0.45)]" : "bg-[#2F6B3B] shadow-[0_20px_60px_rgba(47,107,59,0.5)]")}>
           <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white/25 text-base">{messageTone === "error" ? "✕" : "✓"}</div>
           <span className="font-black">{message}</span>
         </div>
