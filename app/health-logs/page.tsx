@@ -268,7 +268,8 @@ export default function HealthLogsPage() {
     <div className="mb-5">
       <h2 className="text-3xl font-black">Session Reports</h2>
       <p className="mt-2 text-slate-600">Every report stays with its saved session ID. Individual scans without a session appear on their own.</p>
-    </div>          {allSessionReports.map(({ session, scans }) => {
+    </div>
+    {scanFilters}          {allSessionReports.map(({ session, scans }) => {
       const healthy = scans.filter(isHealthy).length;
 
       const risk = scans.length - healthy;
