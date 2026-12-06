@@ -2407,10 +2407,24 @@ const renderFarmerSellForm = () => {
                           <div><dt className="font-bold text-[#718075]">Payment</dt>
                           <dd className="font-semibold text-[#1E2A1F]">
                             {order.payment_status || "Unpaid"}
-                            {(order as any).payment_proof_seen && (
-                              <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-bold text-green-700">Buyer Seen ?</span>
-                            )}
-                          </dd></div>
+                          </dd>
+                          {((order as any).payment_reference || (order as any).payment_proof_url) && (
+                            <div className="mt-3 w-full rounded-xl border border-green-200 bg-green-50 p-4 shadow-sm">
+                              <p className="text-xs font-black text-green-900 uppercase tracking-wide">Payment Verified by Farmer</p>
+                              {(order as any).payment_reference && (
+                                <p className="mt-1 text-sm text-green-800">
+                                  <strong>GCash Ref:</strong> {(order as any).payment_reference}
+                                </p>
+                              )}
+                              {(order as any).payment_proof_url ? (
+                                <a href={(order as any).payment_proof_url} target="_blank" rel="noreferrer" className="mt-2 inline-block rounded-lg bg-green-600 px-4 py-2 text-xs font-bold text-white hover:bg-green-700 transition-colors">
+                                  View Screenshot Proof
+                                </a>
+                              ) : (
+                                <p className="mt-1 text-xs font-semibold text-green-700">No screenshot uploaded</p>
+                              )}
+                            </div>
+                          )}</div>
                         </dl>
                         <div className="mt-4 flex flex-wrap gap-2">
                           <StatusPill text={`Order: ${status}`} />
