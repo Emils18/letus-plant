@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { completeSignOut } from "@/lib/clear-auth";
 
+
 if (typeof window !== "undefined" && !(window as any).__gcashInterceptorInstalled) {
   (window as any).__gcashInterceptorInstalled = true;
   const __origFetch = window.fetch.bind(window);
@@ -12,9 +13,11 @@ if (typeof window !== "undefined" && !(window as any).__gcashInterceptorInstalle
     try {
       if (init?.body && typeof init.body === "string" && init.body.includes("farmer-confirm-gcash")) {
         const __r = (window as any).__gcashRef;
-        if (__r) {
+        const __img = (window as any).__gcashImage;
+        if (__r || __img) {
           const __p = JSON.parse(init.body);
-          __p.reference = __r;
+          if (__r) __p.reference = __r;
+          if (__img) __p.proof_base64 = __img;
           init = { ...init, body: JSON.stringify(__p) };
         }
       }
@@ -2319,6 +2322,17 @@ const renderFarmerSellForm = () => {
                     <div className="min-w-0">
                       <p className="truncate text-xs font-black uppercase tracking-[2px] text-[#5C6B5D]">Order {order.order_code || order.id.slice(0, 8).toUpperCase()}</p>
                       <h4 className="mt-1 truncate text-xl font-black text-[#1E2A1F]">{order.shipping_name || order.email || "Customer"}</h4>
+<div className="mt-3 w-full rounded-xl border border-green-200 bg-green-50 p-4 shadow-sm">
+  <p className="text-xs font-black text-green-900 uppercase tracking-wide">Payment Verified by Farmer</p>
+  <p className="mt-1 text-sm text-green-800">
+    <strong>GCash Ref:</strong> {(order as any).payment_reference || "No reference typed"}
+  </p>
+  {(order as any).payment_proof_url && (
+    <a href={(order as any).payment_proof_url} target="_blank" rel="noreferrer" className="mt-2 inline-block rounded-lg bg-green-600 px-4 py-2 text-xs font-bold text-white hover:bg-green-700 transition-colors">
+      View Screenshot Proof
+    </a>
+  )}
+</div>
                           <div className="mt-2 w-full rounded-xl border border-green-200 bg-green-50 p-4 shadow-sm">
                             <p className="text-xs font-black text-green-900 uppercase tracking-wide">Payment Verified by Farmer</p>
                             <p className="mt-1 text-sm text-green-800">

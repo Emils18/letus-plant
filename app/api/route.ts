@@ -187,14 +187,38 @@ export async function POST(request: NextRequest) {
 
       const buyerAction = type === "buyer-mark-gcash-sent" || type === "buyer-cancel-unpaid-order";
       if (role !== (buyerAction ? "buyer" : "farmer")) return json({ success: false, message: "This account cannot update that order." }, 403);
-      const { data: changed, error } = await actor.rpc(
-        type === "buyer-mark-gcash-sent"
-          ? "buyer_mark_gcash_sent"
-          : type === "farmer-confirm-gcash"
-            ? "farmer_confirm_gcash_received"
-            : "buyer_cancel_unpaid_order",
-        { p_order_id: String(body.orderId || ""), ...(type === "farmer-confirm-gcash" && body.reference ? { p_reference: String(body.reference).trim() } : {}) },
-      );
+      let proofUrl = null;
+          if (type === "farmer-confirm-gcash" && body.proof_base64) {
+            try {
+              const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+              if (key) {
+                const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false, autoRefreshToken: false } });
+                const buffer = Buffer.from(body.proof_base64.split(",")[1], "base64");
+                const filename = `proof_${body.orderId}_${Date.now()}.jpg`;
+                const { error: uploadErr } = await admin.storage.from("payment-proofs").upload(filename, buffer, { contentType: "image/jpeg" });
+                if (!uploadErr) {
+                  const { data: publicUrl } = admin.storage.from("payment-proofs").getPublicUrl(filename);
+                  proofUrl = publicUrl.publicUrl;
+                }
+              }
+            } catch (e) { console.error("Upload failed", e); }
+          }
+
+          const { data: changed, error } = await actor.rpc(
+            type === "buyer-mark-gcash-sent"
+              ? "buyer_mark_gcash_sent"
+              : type === "farmer-confirm-gcash"
+                ? "farmer_confirm_gcash_received"
+                : "buyer_cancel_unpaid_order",
+            { p_order_id: String(body.orderId || "") },
+          );
+          
+          if (!error && changed && type === "farmer-confirm-gcash") {
+            await actor.from("orders").update({
+              payment_reference: body.reference || null,
+              payment_proof_url: proofUrl
+            }).eq("id", body.orderId);
+          }
       if (error) throw error;
       if (!changed) return json({ success: false, message: type === "buyer-mark-gcash-sent" ? "This order is no longer awaiting GCash payment." : type === "farmer-confirm-gcash" ? "Check that the transfer is received and the products are still available before confirming." : "This order can no longer be cancelled." }, 409);
       if (type === "buyer-mark-gcash-sent") {
