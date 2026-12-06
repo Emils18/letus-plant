@@ -2335,28 +2335,6 @@ const renderFarmerSellForm = () => {
                               )}
                             </div>
                           )}
-<div className="mt-3 w-full rounded-xl border border-green-200 bg-green-50 p-4 shadow-sm">
-  <p className="text-xs font-black text-green-900 uppercase tracking-wide">Payment Verified by Farmer</p>
-  <p className="mt-1 text-sm text-green-800">
-    <strong>GCash Ref:</strong> {(order as any).payment_reference || "No reference typed"}
-  </p>
-  {(order as any).payment_proof_url && (
-    <a href={(order as any).payment_proof_url} target="_blank" rel="noreferrer" className="mt-2 inline-block rounded-lg bg-green-600 px-4 py-2 text-xs font-bold text-white hover:bg-green-700 transition-colors">
-      View Screenshot Proof
-    </a>
-  )}
-</div>
-                          <div className="mt-2 w-full rounded-xl border border-green-200 bg-green-50 p-4 shadow-sm">
-                            <p className="text-xs font-black text-green-900 uppercase tracking-wide">Payment Verified by Farmer</p>
-                            <p className="mt-1 text-sm text-green-800">
-                              <strong>GCash Ref:</strong> {(order as any).payment_reference || "No reference typed"}
-                            </p>
-                            {(order as any).payment_proof_url && (
-                              <a href={(order as any).payment_proof_url} target="_blank" rel="noreferrer" className="mt-2 inline-block rounded-lg bg-green-600 px-4 py-2 text-xs font-bold text-white hover:bg-green-700 transition-colors">
-                                View Screenshot Proof
-                              </a>
-                            )}
-                          </div>
                       <p className="mt-1 text-sm text-[#5C6B5D]">{formatDate(order.created_at)} · {order.shipping_address || "No address"}</p>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">

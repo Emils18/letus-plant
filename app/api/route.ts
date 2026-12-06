@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 
@@ -187,7 +187,7 @@ export async function POST(request: NextRequest) {
 
       const buyerAction = type === "buyer-mark-gcash-sent" || type === "buyer-cancel-unpaid-order";
       if (role !== (buyerAction ? "buyer" : "farmer")) return json({ success: false, message: "This account cannot update that order." }, 403);
-      let proofUrl = null;
+      let proofUrl: string | null = null;
           if (type === "farmer-confirm-gcash" && body.proof_base64) {
             try {
               const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -203,23 +203,6 @@ export async function POST(request: NextRequest) {
               }
             } catch (e) { console.error("Upload failed", e); }
           }
-
-          let proofUrl = null;
-      if (type === "farmer-confirm-gcash" && body.proof_base64) {
-        try {
-          const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-          if (key) {
-            const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false, autoRefreshToken: false } });
-            const buffer = Buffer.from(body.proof_base64.split(",")[1], "base64");
-            const filename = `proof_${body.orderId}_${Date.now()}.jpg`;
-            const { error: uploadErr } = await admin.storage.from("payment-proofs").upload(filename, buffer, { contentType: "image/jpeg" });
-            if (!uploadErr) {
-              const { data: publicUrl } = admin.storage.from("payment-proofs").getPublicUrl(filename);
-              proofUrl = publicUrl.publicUrl;
-            }
-          }
-        } catch (e) { console.error("Upload failed", e); }
-      }
 
       const { data: changed, error } = await actor.rpc(
         type === "buyer-mark-gcash-sent"
