@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
       if (profileError) throw profileError;
       if (String(profile?.role || "").toLowerCase() !== "buyer") return json({ success: false, message: "Only buyers can view these details." }, 403);
       const { data: order, error: orderError } = await buyerClient.from("orders")
-        .select("id, user_id, farmer_id, payment_method, payment_status, total_amount, status")
+        .select("*")
         .eq("id", new URL(request.url).searchParams.get("orderId") || "")
         .eq("user_id", user.id)
         .maybeSingle();

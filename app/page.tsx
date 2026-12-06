@@ -2896,6 +2896,25 @@ const renderHome = () => (
                           )}
                         </div>
                       )}
+                      {/* FORCED PROOF UI */}
+                      {(order.payment_status === "Paid") && (
+                        <div className="mt-4 mb-4 rounded-xl border-2 border-green-500 bg-green-50 p-5">
+                          <div className="flex items-center gap-2 mb-2">
+                            <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            <h4 className="text-lg font-black text-green-900">Payment Verified by Farmer</h4>
+                          </div>
+                          <p className="mb-3 text-sm font-semibold text-green-800">
+                            <strong>GCash Ref:</strong> {(order as any).payment_reference || "No reference typed by farmer"}
+                          </p>
+                          {(order as any).payment_proof_url ? (
+                            <a href={(order as any).payment_proof_url} target="_blank" rel="noreferrer" className="inline-block rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white hover:bg-green-700">
+                              View Screenshot Proof
+                            </a>
+                          ) : (
+                            <p className="text-sm font-bold text-green-700">No screenshot uploaded</p>
+                          )}
+                        </div>
+                      )}
                       Chat with Farmer</button>
             </div>
           ))
