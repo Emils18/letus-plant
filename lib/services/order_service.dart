@@ -97,6 +97,58 @@ class OrderService {
     }
   }
 
+  Future<String?> buyerNotifyGcashPayment(String orderId) async {
+    try {
+      final changed = await supabase.rpc(
+        'buyer_notify_gcash_payment',
+        params: {'p_order_id': orderId},
+      );
+      if (changed != true) return 'Could not notify farmer. Order is not Unpaid.';
+      return null;
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Could not notify farmer: $e';
+    }
+  }
+
+  Future<String?> confirmGcashReceivedWithProof(
+    String orderId, {
+    String? reference,
+    String? proofUrl,
+  }) async {
+    try {
+      dynamic changed;
+      try {
+        changed = await supabase.rpc(
+          'farmer_confirm_gcash_received',
+          params: {
+            'p_order_id': orderId,
+            if (reference != null && reference.isNotEmpty) 'p_reference': reference,
+            if (proofUrl != null && proofUrl.isNotEmpty) 'p_proof_url': proofUrl,
+          },
+        );
+      } on PostgrestException {
+        changed = await supabase.rpc(
+          'farmer_confirm_gcash_received',
+          params: {'p_order_id': orderId},
+        );
+        try {
+          await supabase.from('orders').update({
+            if (reference != null && reference.isNotEmpty) 'payment_reference': reference,
+            if (proofUrl != null && proofUrl.isNotEmpty) 'payment_proof_url': proofUrl,
+          }).eq('id', orderId);
+        } catch (_) {}
+      }
+      if (changed != true) return 'Order is not ready to confirm.';
+      return null;
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Could not confirm: $e';
+    }
+  }
+
   Future<List<Map<String, dynamic>>> getFarmerOrders() async {
     final user = supabase.auth.currentUser;
 

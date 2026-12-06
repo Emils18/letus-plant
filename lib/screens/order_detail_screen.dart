@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/order_service.dart';
@@ -105,15 +106,76 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   Future<void> _confirmGcashReceived() async {
+    final referenceCtrl = TextEditingController();
+    String? proofUrl;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('Confirm GCash received'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Enter GCash reference number:'),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: referenceCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'GCash reference #',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final picker = ImagePicker();
+                    final img = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+                    if (img == null) return;
+                    final bytes = await img.readAsBytes();
+                    final filename = '${widget.order['id']}_${DateTime.now().millisecondsSinceEpoch}.jpg';
+                    try {
+                      final sb = Supabase.instance.client;
+                      await sb.storage.from('payment-proofs').uploadBinary(
+                        filename, bytes,
+                        fileOptions: const FileOptions(contentType: 'image/jpeg'),
+                      );
+                      proofUrl = sb.storage.from('payment-proofs').getPublicUrl(filename);
+                      setDlg(() {});
+                    } catch (e) {
+                      if (ctx.mounted) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('Upload failed: $e')));
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.upload_file),
+                  label: Text(proofUrl == null ? 'Upload screenshot proof' : 'Screenshot attached'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true) return;
     setState(() => isUpdating = true);
-    final error = await _orderService.confirmGcashReceived(widget.order['id'].toString());
+    final error = await _orderService.confirmGcashReceivedWithProof(
+      widget.order['id'].toString(),
+      reference: referenceCtrl.text.trim(),
+      proofUrl: proofUrl,
+    );
     if (!mounted) return;
     setState(() {
       if (error == null) currentStatus = 'Confirmed';
       isUpdating = false;
     });
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(error == null ? 'Payment confirmed. The order is ready to prepare.' : 'Unable to confirm payment: $error'),
+      content: Text(error == null ? 'Payment confirmed. Order ready to prepare.' : 'Unable to confirm: $error'),
     ));
   }
 

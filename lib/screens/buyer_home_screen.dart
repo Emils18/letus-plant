@@ -188,6 +188,19 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
     await _loadOrders();
   }
 
+  Future<void> _notifyFarmer(Map<String, dynamic> order) async {
+    final orderId = order['id']?.toString() ?? '';
+    if (orderId.isEmpty) return;
+    final error = await _orderService.buyerNotifyGcashPayment(orderId);
+    if (!mounted) return;
+    if (error != null) {
+      _showMessage(error, isError: true);
+      return;
+    }
+    _showMessage('Farmer notified. They will confirm your payment shortly.');
+    await _loadOrders();
+  }
+
   Future<void> _cancelUnpaidOrder(Map<String, dynamic> order) async {
     final orderId = order['id']?.toString() ?? '';
     if (orderId.isEmpty || _cancellingOrderIds.contains(orderId)) return;
@@ -1347,6 +1360,11 @@ Widget _buildSearchAndFilters() {
           final paymentStatus = order['payment_status']?.toString() ?? 'Unpaid';
           final canCancelBeforePayment = status.toLowerCase() == 'pending' &&
               ['unpaid', 'to be agreed in person'].contains(paymentStatus.toLowerCase());
+          final canNotifyFarmer = status.toLowerCase() == 'pending' &&
+              (order['payment_method']?.toString().toLowerCase() ?? '') == 'gcash' &&
+              paymentStatus.toLowerCase() == 'unpaid';
+          final gcashRef = order['payment_reference']?.toString();
+          final gcashProofUrl = order['payment_proof_url']?.toString();
           final deliveryStatus = order['delivery_status']?.toString() ?? status;
           final total = _toDouble(order['total_amount']);
           final confirmedReceived = order['confirmed_received'] == true;
@@ -1446,6 +1464,22 @@ Widget _buildSearchAndFilters() {
                     if (confirmedReceived) _buildStatusPill('Received'),
                   ],
                 ),
+                if (canNotifyFarmer) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => _notifyFarmer(order),
+                      icon: const Icon(Icons.notifications_active_outlined),
+                      label: const Text('Notify Farmer — I have paid via GCash'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0A66C2),
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(double.infinity, 48),
+                      ),
+                    ),
+                  ),
+                ],
                 if (canCancelBeforePayment) ...[
                   const SizedBox(height: 10),
                   SizedBox(
@@ -1463,6 +1497,36 @@ Widget _buildSearchAndFilters() {
                         side: const BorderSide(color: Color(0xFFFDA4AF)),
                         minimumSize: const Size(double.infinity, 48),
                       ),
+                    ),
+                  ),
+                ],
+                if (gcashRef != null && gcashRef.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F5E9),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.verified, color: Color(0xFF2E7D32)),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text('GCash ref: $gcashRef',
+                          style: const TextStyle(fontWeight: FontWeight.w700))),
+                      ],
+                    ),
+                  ),
+                ],
+                if (gcashProofUrl != null && gcashProofUrl.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.network(
+                      gcashProofUrl,
+                      height: 140,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                     ),
                   ),
                 ],
