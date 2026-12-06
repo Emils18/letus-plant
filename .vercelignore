@@ -1,0 +1,10 @@
+node_modules
+.git
+.dart_tool
+build
+android
+ios
+GreenGuard_AI_Model
+*.apk
+*.tflite
+*.bak
