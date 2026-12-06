@@ -2404,7 +2404,13 @@ const renderFarmerSellForm = () => {
                           <div><dt className="font-bold text-[#718075]">Buyer</dt><dd className="font-semibold text-[#1E2A1F]">{order.shipping_name || "Customer"}</dd></div>
                           <div><dt className="font-bold text-[#718075]">Phone</dt><dd className="font-semibold text-[#1E2A1F]">{order.shipping_phone || "Not provided"}</dd></div>
                           <div><dt className="font-bold text-[#718075]">Delivery address</dt><dd className="font-semibold text-[#1E2A1F]">{order.shipping_address || "Farm pickup"}</dd></div>
-                          <div><dt className="font-bold text-[#718075]">Payment</dt><dd className="font-semibold text-[#1E2A1F]">{order.payment_status || "Unpaid"}</dd></div>
+                          <div><dt className="font-bold text-[#718075]">Payment</dt>
+                          <dd className="font-semibold text-[#1E2A1F]">
+                            {order.payment_status || "Unpaid"}
+                            {(order as any).payment_proof_seen && (
+                              <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-bold text-green-700">Buyer Seen ?</span>
+                            )}
+                          </dd></div>
                         </dl>
                         <div className="mt-4 flex flex-wrap gap-2">
                           <StatusPill text={`Order: ${status}`} />
@@ -2912,6 +2918,36 @@ const renderHome = () => (
                             </a>
                           ) : (
                             <p className="text-sm font-bold text-green-700">No screenshot uploaded</p>
+                          )}
+                        </div>
+                      )}
+                      {/* INJECTED PROOF BOX */}
+                      {((order as any).payment_reference || (order as any).payment_proof_url) && (
+                        <div className="mt-4 mb-4 rounded-xl border-2 border-green-500 bg-green-50 p-5 shadow-sm">
+                          <div className="flex items-center gap-2 mb-2">
+                            <svg className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            <h4 className="text-lg font-black text-green-900">Payment Verified by Farmer</h4>
+                          </div>
+                          <p className="mb-3 text-sm font-semibold text-green-800">
+                            <strong>GCash Ref:</strong> {(order as any).payment_reference || "No reference typed"}
+                          </p>
+                          {(order as any).payment_proof_url ? (
+                            <a href={(order as any).payment_proof_url} target="_blank" rel="noreferrer" className="inline-block rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white hover:bg-green-700">
+                              View Screenshot Proof
+                            </a>
+                          ) : (
+                            <p className="text-sm font-bold text-green-700 mb-3">No screenshot uploaded</p>
+                          )}
+                          
+                          {!((order as any).payment_proof_seen) ? (
+                            <button onClick={async () => {
+                              const { error } = await supabase.from("orders").update({ payment_proof_seen: true }).eq("id", order.id);
+                              if (!error) window.location.reload();
+                            }} className="mt-4 block w-full rounded-lg bg-[#2F6B3B] py-3 text-center text-sm font-bold text-white hover:bg-[#1E2A1F] transition-colors">
+                              Mark as Seen
+                            </button>
+                          ) : (
+                            <p className="mt-4 text-center text-sm font-bold text-green-700 border-t border-green-200 pt-3">? You marked this as seen</p>
                           )}
                         </div>
                       )}
