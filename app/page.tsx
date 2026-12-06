@@ -2344,20 +2344,25 @@ const renderFarmerSellForm = () => {
                         disabled={paymentActionOrderId === order.id}
                         onClick={() => {
                           const modal = document.createElement('div');
-                          modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999;';
-                          modal.innerHTML = `
-                            <div style="background:white;padding:24px;border-radius:12px;width:320px;font-family:sans-serif;">
-                              <h3 style="margin-top:0;font-size:18px;font-weight:bold;">Confirm GCash Received</h3>
-                              <p style="font-size:14px;color:#666;margin-bottom:16px;">Enter reference or upload proof for the buyer.</p>
-                              <input type="text" id="gcash-ref-input" placeholder="Reference Number (Optional)" style="width:100%;padding:10px;margin-bottom:12px;border:1px solid #ccc;border-radius:8px;box-sizing:border-box;" />
-                              <input type="file" id="gcash-file-input" accept="image/*" style="width:100%;margin-bottom:20px;" />
-                              <div style="display:flex;justify-content:flex-end;gap:10px;">
-                                <button type="button" id="gcash-cancel" style="padding:8px 16px;border-radius:8px;border:1px solid #ccc;background:#fff;cursor:pointer;font-weight:bold;">Cancel</button>
-                                <button type="button" id="gcash-confirm" style="padding:8px 16px;border-radius:8px;background:#2F6B3B;color:#fff;border:none;cursor:pointer;font-weight:bold;">Confirm</button>
-                              </div>
-                            </div>
-                          `;
-                          document.body.appendChild(modal);
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;z-index:9999;';
+    modal.innerHTML = `
+        <div style="background:white;padding:32px;border-radius:24px;width:100%;max-width:400px;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 25px 50px -12px rgba(0,0,0,0.25);">
+            <h3 style="margin:0 0 8px 0;font-size:22px;font-weight:800;color:#1E2A1F;letter-spacing:-0.5px;">Confirm GCash Received</h3>
+            <p style="font-size:14px;color:#5C6B5D;margin-bottom:24px;line-height:1.5;">Enter the reference number or upload a screenshot for the buyer to see.</p>
+            
+            <label style="display:block;font-size:12px;font-weight:800;color:#2F6B3B;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">GCash Reference Number</label>
+            <input type="text" id="gcash-ref-input" placeholder="e.g. 1234 5678 9012" style="width:100%;padding:14px;margin-bottom:20px;border:2px solid #E5E7EB;border-radius:12px;box-sizing:border-box;font-size:15px;color:#1E2A1F;outline:none;transition:border-color 0.2s;" onfocus="this.style.borderColor='#2F6B3B'" onblur="this.style.borderColor='#E5E7EB'" />
+            
+            <label style="display:block;font-size:12px;font-weight:800;color:#2F6B3B;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Screenshot Proof (Optional)</label>
+            <input type="file" id="gcash-file-input" accept="image/*" style="width:100%;margin-bottom:28px;font-size:14px;color:#5C6B5D;font-weight:500;" />
+            
+            <div style="display:flex;justify-content:flex-end;gap:12px;">
+                <button type="button" id="gcash-cancel" style="padding:12px 24px;border-radius:12px;border:2px solid #E5E7EB;background:#fff;color:#5C6B5D;cursor:pointer;font-weight:800;font-size:15px;transition:all 0.2s;">Cancel</button>
+                <button type="button" id="gcash-confirm" style="padding:12px 24px;border-radius:12px;background:#2F6B3B;color:#fff;border:none;cursor:pointer;font-weight:800;font-size:15px;box-shadow:0 4px 12px rgba(47,107,59,0.3);transition:all 0.2s;">Confirm</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
                           
                           const close = () => modal.remove();
                           
