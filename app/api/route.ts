@@ -193,7 +193,7 @@ export async function POST(request: NextRequest) {
           : type === "farmer-confirm-gcash"
             ? "farmer_confirm_gcash_received"
             : "buyer_cancel_unpaid_order",
-        { p_order_id: String(body.orderId || "") },
+        { p_order_id: String(body.orderId || ""), ...(type === "farmer-confirm-gcash" && body.reference ? { p_reference: String(body.reference).trim() } : {}) },
       );
       if (error) throw error;
       if (!changed) return json({ success: false, message: type === "buyer-mark-gcash-sent" ? "This order is no longer awaiting GCash payment." : type === "farmer-confirm-gcash" ? "Check that the transfer is received and the products are still available before confirming." : "This order can no longer be cancelled." }, 409);

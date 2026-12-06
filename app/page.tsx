@@ -5,6 +5,23 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { completeSignOut } from "@/lib/clear-auth";
 
+if (typeof window !== "undefined" && !(window as any).__gcashInterceptorInstalled) {
+  (window as any).__gcashInterceptorInstalled = true;
+  const __origFetch = window.fetch.bind(window);
+  (window as any).fetch = (input: any, init?: any) => {
+    try {
+      if (init?.body && typeof init.body === "string" && init.body.includes("farmer-confirm-gcash")) {
+        const __r = (window as any).__gcashRef;
+        if (__r) {
+          const __p = JSON.parse(init.body);
+          __p.reference = __r;
+          init = { ...init, body: JSON.stringify(__p) };
+        }
+      }
+    } catch (_) {}
+    return __origFetch(input, init);
+  };
+}
 // ==================== TYPES ====================
 type Product = {
   id: number;
@@ -2325,7 +2342,12 @@ const renderFarmerSellForm = () => {
                       <button
                         type="button"
                         disabled={paymentActionOrderId === order.id}
-                        onClick={() => void updateGcashPayment(order.id, "farmer-confirm-gcash")}
+                        onClick={() => {
+                          const ref = window.prompt("Enter GCash reference number (optional):");
+                          if (ref === null) return;
+                          (window as any).__gcashRef = ref.trim() || null;
+                          void updateGcashPayment(order.id, "farmer-confirm-gcash");
+                        }}
                         className="min-h-14 shrink-0 rounded-2xl bg-[#2F6B3B] px-7 py-4 text-base font-black text-white shadow-md hover:bg-[#1E2A1F] disabled:cursor-wait disabled:opacity-60"
                       >
                         {paymentActionOrderId === order.id ? "Confirming..." : "Confirm GCash Received"}
