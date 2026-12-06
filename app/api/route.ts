@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
       });
       const { data: { user }, error: authError } = await buyerClient.auth.getUser(token);
       if (authError || !user) return json({ success: false, message: "Your session expired. Sign in again." }, 401);
-      const { data: profile, error: profileError } = await buyerClient.from("users").select("role").eq("id", user.id).maybeSingle();
+      const { data: profile, error: profileError } = await buyerClient.from("users").select("*").eq("id", user.id).maybeSingle();
       if (profileError) throw profileError;
       if (String(profile?.role || "").toLowerCase() !== "buyer") return json({ success: false, message: "Only buyers can view these details." }, 403);
       const { data: order, error: orderError } = await buyerClient.from("orders")
@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
       if (!key) return json({ success: false, message: "GCash is not configured." }, 503);
       const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false, autoRefreshToken: false } });
       const { data: farmer, error: farmerError } = await admin.from("users")
-        .select("full_name, role, gcash_number, gcash_qr_data_url").eq("id", order.farmer_id).maybeSingle();
+        .select("*").eq("id", order.farmer_id).maybeSingle();
       if (farmerError) throw farmerError;
       if (!farmer || String((farmer as any).role).toLowerCase() !== "farmer" || !(farmer as any).gcash_number || !(farmer as any).gcash_qr_data_url) {
         return json({ success: false, message: "This farmer has not set up GCash yet." }, 409);
@@ -97,7 +97,7 @@ export async function GET(request: NextRequest) {
     if (type === "orders") {
       let query = supabase
         .from("orders")
-        .select("*, order_items(*)")
+        .select("*")
         .order("created_at", { ascending: false });
 
       if (userId) {
@@ -167,7 +167,7 @@ export async function POST(request: NextRequest) {
       });
       const { data: { user }, error: authError } = await actor.auth.getUser(token);
       if (authError || !user) return json({ success: false, message: "Your session expired. Sign in again." }, 401);
-      const { data: profile, error: profileError } = await actor.from("users").select("role").eq("id", user.id).maybeSingle();
+      const { data: profile, error: profileError } = await actor.from("users").select("*").eq("id", user.id).maybeSingle();
       if (profileError) throw profileError;
       const role = String(profile?.role || "").toLowerCase();
 
@@ -201,7 +201,7 @@ export async function POST(request: NextRequest) {
         const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
         if (key) {
           const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false, autoRefreshToken: false } });
-          const { data: order } = await admin.from("orders").select("farmer_id, shipping_name").eq("id", String(body.orderId || "")).eq("user_id", user.id).maybeSingle();
+          const { data: order } = await admin.from("orders").select("*").eq("id", String(body.orderId || "")).eq("user_id", user.id).maybeSingle();
           if (order?.farmer_id) {
             const { error: notificationError } = await admin.from("notifications").insert({
               user_id: order.farmer_id,
@@ -219,7 +219,7 @@ export async function POST(request: NextRequest) {
         const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
         if (key) {
           const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false, autoRefreshToken: false } });
-          const { data: order } = await admin.from("orders").select("user_id, order_code").eq("id", String(body.orderId || "")).eq("farmer_id", user.id).maybeSingle();
+          const { data: order } = await admin.from("orders").select("*").eq("id", String(body.orderId || "")).eq("farmer_id", user.id).maybeSingle();
           if (order?.user_id) {
             const { error: notificationError } = await admin.from("notifications").insert({
               user_id: order.user_id,
@@ -288,7 +288,7 @@ export async function POST(request: NextRequest) {
 
       const { data: profile, error: profileError } = await buyerClient
         .from("users")
-        .select("role")
+        .select("*")
         .eq("id", authenticatedUser.id)
         .maybeSingle();
 
@@ -392,12 +392,12 @@ export async function POST(request: NextRequest) {
         const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
         if (!key) return json({ success: false, message: "GCash checkout is not configured." }, 503);
         const ids = Array.from(requestedQuantities.keys());
-        const { data: products, error: productsError } = await buyerClient.from("products").select("farmer_id").in("id", ids);
+        const { data: products, error: productsError } = await buyerClient.from("products").select("*").in("id", ids);
         if (productsError) throw productsError;
         const farmers = Array.from(new Set((products || []).map((row) => String(row.farmer_id || "")).filter(Boolean)));
         if (farmers.length !== 1) return json({ success: false, message: "Checkout one farmer's products at a time for GCash." }, 409);
         const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false, autoRefreshToken: false } });
-        const { data: farmer, error: farmerError } = await admin.from("users").select("role, gcash_number, gcash_qr_data_url").eq("id", farmers[0]).maybeSingle();
+        const { data: farmer, error: farmerError } = await admin.from("users").select("*").eq("id", farmers[0]).maybeSingle();
         if (farmerError) throw farmerError;
         if (!farmer || String((farmer as any).role).toLowerCase() !== "farmer" || !(farmer as any).gcash_number || !(farmer as any).gcash_qr_data_url) {
           return json({ success: false, message: "This farmer has not set up GCash yet. Choose cash or contact the farmer." }, 409);
