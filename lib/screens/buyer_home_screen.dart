@@ -1100,6 +1100,7 @@ Widget _buildSearchAndFilters() {
                               style: const TextStyle(fontWeight: FontWeight.w900),
                             ),
                           ],
+                        ),
                       ),
                     ],
                   ),

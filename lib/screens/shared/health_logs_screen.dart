@@ -33,6 +33,10 @@ class _HealthLogsScreenState
   List<Map<String, dynamic>>
       _logs = [];
 
+  List<Map<String, dynamic>> _sessions = [];
+
+  double _percent(int count) => _logs.isEmpty ? 0 : count / _logs.length * 100;
+
   @override
   void initState() {
     super.initState();
@@ -85,6 +89,21 @@ class _HealthLogsScreenState
         ascending: false,
       );
 
+      final String recordOwnerId =
+          widget.readOnlyBuyer && widget.farmerId != null
+          ? widget.farmerId!
+          : user.id;
+      dynamic sessionData = <dynamic>[];
+      try {
+        sessionData = await _supabase
+            .from('scan_sessions')
+            .select('id, started_at, completed_at, status')
+            .eq('user_id', recordOwnerId)
+            .order('started_at', ascending: false);
+      } catch (_) {
+        sessionData = <dynamic>[];
+      }
+
       if (!mounted) return;
 
       setState(() {
@@ -93,6 +112,7 @@ class _HealthLogsScreenState
                 .from(
           data as List,
         );
+        _sessions = List<Map<String, dynamic>>.from(sessionData as List);
       });
     } catch (error) {
       if (mounted) {
