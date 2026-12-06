@@ -2343,10 +2343,44 @@ const renderFarmerSellForm = () => {
                         type="button"
                         disabled={paymentActionOrderId === order.id}
                         onClick={() => {
-                          const ref = window.prompt("Enter GCash reference number (optional):");
-                          if (ref === null) return;
-                          (window as any).__gcashRef = ref.trim() || null;
-                          void updateGcashPayment(order.id, "farmer-confirm-gcash");
+                          const modal = document.createElement('div');
+                          modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999;';
+                          modal.innerHTML = `
+                            <div style="background:white;padding:24px;border-radius:12px;width:320px;font-family:sans-serif;">
+                              <h3 style="margin-top:0;font-size:18px;font-weight:bold;">Confirm GCash Received</h3>
+                              <p style="font-size:14px;color:#666;margin-bottom:16px;">Enter reference or upload proof for the buyer.</p>
+                              <input type="text" id="gcash-ref-input" placeholder="Reference Number (Optional)" style="width:100%;padding:10px;margin-bottom:12px;border:1px solid #ccc;border-radius:8px;box-sizing:border-box;" />
+                              <input type="file" id="gcash-file-input" accept="image/*" style="width:100%;margin-bottom:20px;" />
+                              <div style="display:flex;justify-content:flex-end;gap:10px;">
+                                <button type="button" id="gcash-cancel" style="padding:8px 16px;border-radius:8px;border:1px solid #ccc;background:#fff;cursor:pointer;font-weight:bold;">Cancel</button>
+                                <button type="button" id="gcash-confirm" style="padding:8px 16px;border-radius:8px;background:#2F6B3B;color:#fff;border:none;cursor:pointer;font-weight:bold;">Confirm</button>
+                              </div>
+                            </div>
+                          `;
+                          document.body.appendChild(modal);
+                          
+                          const close = () => modal.remove();
+                          
+                          document.getElementById("gcash-cancel")!.onclick = close;
+                          document.getElementById("gcash-confirm")!.onclick = () => {
+                            const refVal = (document.getElementById("gcash-ref-input") as HTMLInputElement).value;
+                            const fileVal = (document.getElementById("gcash-file-input") as HTMLInputElement).files?.[0];
+                            close();
+                            
+                            (window as any).__gcashRef = refVal.trim() || null;
+                            
+                            if (fileVal) {
+                              const reader = new FileReader();
+                              reader.onload = (e) => {
+                                (window as any).__gcashImage = e.target?.result;
+                                void updateGcashPayment(order.id, "farmer-confirm-gcash");
+                              };
+                              reader.readAsDataURL(fileVal);
+                            } else {
+                              (window as any).__gcashImage = null;
+                              void updateGcashPayment(order.id, "farmer-confirm-gcash");
+                            }
+                          };
                         }}
                         className="min-h-14 shrink-0 rounded-2xl bg-[#2F6B3B] px-7 py-4 text-base font-black text-white shadow-md hover:bg-[#1E2A1F] disabled:cursor-wait disabled:opacity-60"
                       >
