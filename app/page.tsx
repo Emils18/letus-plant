@@ -2882,7 +2882,21 @@ const renderHome = () => (
                   {confirmingReceivedOrderId === order.id ? "Confirming…" : "Confirm received"}
                 </button>
               )}
-              <button onClick={() => router.push(`/messages?orderId=${encodeURIComponent(order.id)}`)} className="mt-5 rounded-full bg-[#2F6B3B] px-5 py-3 text-sm font-black text-white hover:bg-[#1E2A1F]">Chat with Farmer</button>
+              <button onClick={() => router.push(`/messages?orderId=${encodeURIComponent(order.id)}`)} className="mt-5 rounded-full bg-[#2F6B3B] px-5 py-3 text-sm font-black text-white hover:bg-[#1E2A1F]">{((order as any).payment_reference || (order as any).payment_proof_url) && (
+                        <div className="mt-4 mb-2 rounded-xl border border-green-200 bg-green-50 p-4 shadow-sm">
+                          <div className="flex items-center gap-2 mb-1">
+                            <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            <p className="text-sm font-bold text-green-800">Payment Verified by Farmer</p>
+                          </div>
+                          {(order as any).payment_reference && <p className="text-sm text-green-700">GCash Ref: <span className="font-bold">{(order as any).payment_reference}</span></p>}
+                          {(order as any).payment_proof_url && (
+                            <a href={(order as any).payment_proof_url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-bold text-blue-600 underline">
+                              View Screenshot Proof
+                            </a>
+                          )}
+                        </div>
+                      )}
+                      Chat with Farmer</button>
             </div>
           ))
         )}
