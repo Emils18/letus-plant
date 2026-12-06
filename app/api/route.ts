@@ -57,10 +57,10 @@ export async function GET(request: NextRequest) {
       const { data: farmer, error: farmerError } = await admin.from("users")
         .select("full_name, role, gcash_number, gcash_qr_data_url").eq("id", order.farmer_id).maybeSingle();
       if (farmerError) throw farmerError;
-      if (!farmer || String(farmer.role).toLowerCase() !== "farmer" || !farmer.gcash_number || !farmer.gcash_qr_data_url) {
+      if (!farmer || String((farmer as any).role).toLowerCase() !== "farmer" || !(farmer as any).gcash_number || !(farmer as any).gcash_qr_data_url) {
         return json({ success: false, message: "This farmer has not set up GCash yet." }, 409);
       }
-      return json({ success: true, data: { farmerName: farmer.full_name || "Farmer", number: farmer.gcash_number, qr: farmer.gcash_qr_data_url, amount: Number(order.total_amount || 0), paymentStatus: order.payment_status || "Unpaid" } });
+      return json({ success: true, data: { farmerName: farmer.full_name || "Farmer", number: (farmer as any).gcash_number, qr: (farmer as any).gcash_qr_data_url, amount: Number(order.total_amount || 0), paymentStatus: order.payment_status || "Unpaid" } });
     }
 
     if (type === "products") {
@@ -399,7 +399,7 @@ export async function POST(request: NextRequest) {
         const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false, autoRefreshToken: false } });
         const { data: farmer, error: farmerError } = await admin.from("users").select("role, gcash_number, gcash_qr_data_url").eq("id", farmers[0]).maybeSingle();
         if (farmerError) throw farmerError;
-        if (!farmer || String(farmer.role).toLowerCase() !== "farmer" || !farmer.gcash_number || !farmer.gcash_qr_data_url) {
+        if (!farmer || String((farmer as any).role).toLowerCase() !== "farmer" || !(farmer as any).gcash_number || !(farmer as any).gcash_qr_data_url) {
           return json({ success: false, message: "This farmer has not set up GCash yet. Choose cash or contact the farmer." }, 409);
         }
       }
