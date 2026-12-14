@@ -8,7 +8,7 @@ import { scanClass, scanConfidencePercent, scanPathogen, type ScanRecord } from 
 
 import { ScanReportDetails } from "@/app/components/scan-report-details";
 import { useScanFilters } from "@/app/components/scan-filters";
-import { downloadScanCsv, downloadScanExcel, type ScanExportRecord } from "@/lib/scan-log-export";
+import { downloadScanPdf, type ScanExportRecord } from "@/lib/scan-log-export";
 
 type HealthLog = ScanRecord & {
   id: string;
@@ -48,8 +48,7 @@ const isHealthy = (log: HealthLog) => scanClass(disease(log)) === "healthy";
 const confidenceValues = (records: HealthLog[]) => records.map((log) => scanConfidencePercent(log.confidence_score ?? log.confidence)).filter((value): value is number => value !== null);
 
 const exportButtons = (records: HealthLog[], filename: string) => <div className="flex flex-wrap gap-2">
-  <button type="button" onClick={() => downloadScanCsv(records as ScanExportRecord[], filename)} className="min-h-11 rounded-xl border border-emerald-900/20 bg-white px-4 font-bold text-emerald-900">Download CSV</button>
-  <button type="button" onClick={() => downloadScanExcel(records as ScanExportRecord[], filename)} className="min-h-11 rounded-xl bg-emerald-800 px-4 font-bold text-white">Download Excel (.xlsx)</button>
+  <button type="button" disabled={!records.length} onClick={() => downloadScanPdf(records as ScanExportRecord[], { title: "Overall Lettuce Health Report", subtitle: "Summary of all saved lettuce scans", filename })} className="min-h-11 rounded-xl bg-emerald-800 px-4 font-bold text-white disabled:opacity-40">Download PDF report</button>
 </div>;
 
 const averageConfidence = (records: HealthLog[]) => {
