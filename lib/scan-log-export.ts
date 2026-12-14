@@ -1,3 +1,8 @@
+import { jsPDF } from "jspdf";
+import { autoTable } from "jspdf-autotable";
+
+import { scanClass, scanConfidencePercent, scanGuidance } from "./scan-guidance";
+
 export type ScanExportRecord = Record<string, unknown> & {
   id?: string;
   disease_name?: string | null;
@@ -15,61 +20,267 @@ export type ScanExportRecord = Record<string, unknown> & {
   scan_session_id?: string | null;
 };
 
-const headers = ["Date", "Disease result", "Confidence", "Scan count", "Location", "Latitude", "Longitude", "Temperature", "Weather", "Humidity", "Soil moisture", "Session ID", "Record ID", "Image URL"];
+export type ScanPdfOptions = {
+  /** Main heading printed on the report, e.g. "Overall Lettuce Health Report". */
+  title: string;
+  /** Short line under the heading that says whose records these are. */
+  subtitle?: string;
+  filename: string;
+};
+
+type Rgb = [number, number, number];
+const GREEN: Rgb = [22, 101, 52];
+const GREEN_DARK: Rgb = [20, 61, 36];
+const GREEN_SOFT: Rgb = [236, 248, 239];
+const AMBER: Rgb = [180, 83, 9];
+const AMBER_SOFT: Rgb = [254, 243, 226];
+const INK: Rgb = [30, 41, 59];
+const MUTED: Rgb = [100, 116, 139];
+const LINE: Rgb = [214, 224, 218];
+
+const KNOWN_DISEASES = ["downy mildew", "powdery mildew", "septoria blight"];
+const MARGIN = 14;
+
 const value = (row: ScanExportRecord, ...keys: string[]) => {
   for (const key of keys) {
     const current = row[key];
-    if (current !== null && current !== undefined && String(current).trim() !== "") return String(current);
+    if (current !== null && current !== undefined && String(current).trim() !== "") return String(current).trim();
   }
   return "";
 };
-const rows = (records: ScanExportRecord[]) => [headers, ...records.map((row) => {
-  const confidence = row.confidence_score ?? row.confidence;
-  const numeric = confidence === null || confidence === undefined || String(confidence).trim() === "" ? null : Number(confidence);
-  return [value(row, "captured_at", "created_at"), value(row, "disease_name", "result"), numeric === null || !Number.isFinite(numeric) ? (confidence == null ? "" : String(confidence)) : `${(numeric <= 1 ? numeric * 100 : numeric).toFixed(1)}%`, value(row, "scan_count", "lettuce_count"), value(row, "location", "farm_location"), value(row, "latitude", "gps_latitude"), value(row, "longitude", "gps_longitude"), value(row, "temperature", "temp"), value(row, "weather_condition", "weather"), value(row, "humidity", "humidity_percent"), value(row, "soil_moisture", "soil_value"), value(row, "scan_session_id"), value(row, "id"), value(row, "image_url")];
-})];
 
-function saveBlob(filename: string, type: string, data: BlobPart) {
-  const url = URL.createObjectURL(new Blob([data], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
+const titleCase = (text: string) => text.replace(/\b\w/g, (letter) => letter.toUpperCase());
+const resultName = (row: ScanExportRecord) => {
+  const raw = value(row, "disease_name", "result").replaceAll("_", " ").trim();
+  if (!raw) return "Unknown result";
+  const cls = scanClass(raw);
+  return cls === "healthy" ? "Healthy" : titleCase(cls);
+};
+const isHealthy = (row: ScanExportRecord) => scanClass(value(row, "disease_name", "result")) === "healthy";
+const isDisease = (row: ScanExportRecord) => KNOWN_DISEASES.includes(scanClass(value(row, "disease_name", "result")));
+const confidence = (row: ScanExportRecord) => scanConfidencePercent((row.confidence_score ?? row.confidence) as string | number | null | undefined);
+const timestamp = (row: ScanExportRecord) => {
+  const parsed = Date.parse(value(row, "captured_at", "created_at"));
+  return Number.isNaN(parsed) ? null : parsed;
+};
 
-export function downloadScanCsv(records: ScanExportRecord[], filename: string) {
-  const csv = rows(records).map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(",")).join("\r\n");
-  saveBlob(filename.endsWith(".csv") ? filename : `${filename}.csv`, "text/csv;charset=utf-8", `\ufeff${csv}`);
-}
+const manilaDate = (time: number, withTime = true) => new Date(time).toLocaleString("en-PH", {
+  timeZone: "Asia/Manila",
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  ...(withTime ? { hour: "numeric", minute: "2-digit" } : {}),
+});
 
-const xml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
-function column(n: number) { let out = ""; while (n > 0) { const r = (n - 1) % 26; out = String.fromCharCode(65 + r) + out; n = Math.floor((n - 1) / 26); } return out; }
-function crc32(data: Uint8Array) { let crc = 0xffffffff; for (const byte of data) { crc ^= byte; for (let bit = 0; bit < 8; bit++) crc = (crc & 1) ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1; } return (crc ^ 0xffffffff) >>> 0; }
-function u16(v: number) { return [v & 255, (v >>> 8) & 255]; }
-function u32(v: number) { return [...u16(v & 65535), ...u16(v >>> 16)]; }
-function zip(files: [string, string][]) {
-  const encoder = new TextEncoder(); const locals: Uint8Array<ArrayBuffer>[] = []; const centrals: Uint8Array<ArrayBuffer>[] = []; let offset = 0;
-  for (const [path, text] of files) {
-    const name = encoder.encode(path), data = encoder.encode(text), crc = crc32(data);
-    const local = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0), ...name, ...data]);
-    locals.push(local);
-    centrals.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset), ...name]));
-    offset += local.length;
+const withUnit = (text: string, unit: string) => (text && Number.isFinite(Number(text)) ? `${Number(text).toFixed(1).replace(/\.0$/, "")}${unit}` : text);
+const percentOf = (part: number, total: number) => (total ? `${((part / total) * 100).toFixed(1)}%` : "0.0%");
+
+function summarize(records: ScanExportRecord[]) {
+  const total = records.length;
+  const healthy = records.filter(isHealthy).length;
+  const diseased = records.filter(isDisease).length;
+  const uncertain = total - healthy - diseased;
+  const confidences = records.map(confidence).filter((item): item is number => item !== null);
+  const average = confidences.length ? confidences.reduce((sum, item) => sum + item, 0) / confidences.length : null;
+  const times = records.map(timestamp).filter((item): item is number => item !== null).sort((a, b) => a - b);
+
+  const groups = new Map<string, { count: number; key: string; confidences: number[] }>();
+  for (const row of records) {
+    const name = resultName(row);
+    const group = groups.get(name) ?? { count: 0, key: scanClass(value(row, "disease_name", "result")), confidences: [] };
+    group.count += 1;
+    const score = confidence(row);
+    if (score !== null) group.confidences.push(score);
+    groups.set(name, group);
   }
-  const centralSize = centrals.reduce((n, c) => n + c.length, 0);
-  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(centralSize), ...u32(offset), ...u16(0)]);
-  return new Blob([...locals, ...centrals, end], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const breakdown = [...groups.entries()].sort((a, b) => b[1].count - a[1].count);
+
+  return { total, healthy, diseased, uncertain, average, first: times[0] ?? null, last: times.at(-1) ?? null, breakdown };
 }
 
-export function downloadScanExcel(records: ScanExportRecord[], filename: string) {
-  const sheetRows = rows(records).map((row, ri) => `<row r="${ri + 1}">${row.map((cell, ci) => `<c r="${column(ci + 1)}${ri + 1}" t="inlineStr"><is><t xml:space="preserve">${xml(cell)}</t></is></c>`).join("")}</row>`).join("");
-  const files: [string, string][] = [
-    ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`],
-    ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Scan Logs" sheetId="1" r:id="rId1"/></sheets></workbook>`],
-    ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`],
-    ["xl/worksheets/sheet1.xml", `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>`],
+function interpretation(summary: ReturnType<typeof summarize>) {
+  const { total, healthy, diseased, uncertain, breakdown } = summary;
+  if (!total) return "No saved lettuce scans match this report.";
+  const parts = [`Out of ${total} scanned lettuce, ${healthy} (${percentOf(healthy, total)}) were classified as healthy and ${diseased} (${percentOf(diseased, total)}) showed signs of disease.`];
+  const top = breakdown.find(([, group]) => KNOWN_DISEASES.includes(group.key));
+  if (top) parts.push(`The most common disease detected was ${top[0]} with ${top[1].count} scan${top[1].count === 1 ? "" : "s"}.`);
+  if (uncertain) parts.push(`${uncertain} scan${uncertain === 1 ? " was" : "s were"} not clearly identified and should be checked by hand.`);
+  parts.push(diseased ? "Affected lettuce should be separated from healthy produce and inspected before selling." : "All identified scans were healthy. Continue regular inspection before selling.");
+  return parts.join(" ");
+}
+
+export function downloadScanPdf(records: ScanExportRecord[], options: ScanPdfOptions) {
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const contentWidth = pageWidth - MARGIN * 2;
+  const summary = summarize(records);
+  const generated = manilaDate(Date.now());
+
+  // ---------- Header ----------
+  doc.setFillColor(...GREEN_DARK);
+  doc.rect(0, 0, pageWidth, 30, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.text("GREENGUARD AI  |  LETTUCE DISEASE MONITORING", MARGIN, 10);
+  doc.setFontSize(20);
+  doc.text(options.title, MARGIN, 20);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.text(options.subtitle || "Summary of saved AI lettuce scans", MARGIN, 26);
+  doc.text(`Generated: ${generated}`, pageWidth - MARGIN, 20, { align: "right" });
+  doc.text(`Records included: ${summary.total}`, pageWidth - MARGIN, 26, { align: "right" });
+
+  let y = 38;
+  doc.setTextColor(...MUTED);
+  doc.setFontSize(9);
+  const period = summary.first !== null && summary.last !== null
+    ? `${manilaDate(summary.first, false)} to ${manilaDate(summary.last, false)}`
+    : "No dated records";
+  doc.text(`Period covered: ${period}   |   Times shown in Philippine time (UTC+8)`, MARGIN, y);
+
+  const section = (label: string) => {
+    if (y > pageHeight - 60) { doc.addPage(); y = 12; }
+    y += 9;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(...GREEN);
+    doc.text(label.toUpperCase(), MARGIN, y);
+    doc.setDrawColor(...GREEN);
+    doc.setLineWidth(0.5);
+    doc.line(MARGIN, y + 2, pageWidth - MARGIN, y + 2);
+    y += 7;
+  };
+
+  // ---------- 1. Summary cards ----------
+  section("1. Summary");
+  const cards: { label: string; main: string; note: string; tone: "green" | "amber" }[] = [
+    { label: "Total scanned", main: String(summary.total), note: "Saved scan records", tone: "green" },
+    { label: "Healthy lettuce", main: String(summary.healthy), note: `${percentOf(summary.healthy, summary.total)} of scans`, tone: "green" },
+    { label: "Diseased / needs checking", main: String(summary.diseased + summary.uncertain), note: `${summary.diseased} diseased, ${summary.uncertain} unclear`, tone: "amber" },
+    { label: "Average AI confidence", main: summary.average === null ? "N/A" : `${summary.average.toFixed(1)}%`, note: "Across valid scores", tone: "green" },
   ];
-  const url = URL.createObjectURL(zip(files)); const link = document.createElement("a"); link.href = url; link.download = filename.endsWith(".xlsx") ? filename : `${filename}.xlsx`; link.click(); URL.revokeObjectURL(url);
+  const gap = 5;
+  const cardWidth = (contentWidth - gap * (cards.length - 1)) / cards.length;
+  cards.forEach((card, index) => {
+    const x = MARGIN + index * (cardWidth + gap);
+    doc.setFillColor(...(card.tone === "amber" ? AMBER_SOFT : GREEN_SOFT));
+    doc.setDrawColor(...LINE);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(x, y, cardWidth, 22, 2, 2, "FD");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text(card.label.toUpperCase(), x + 4, y + 6);
+    doc.setFontSize(16);
+    doc.setTextColor(...(card.tone === "amber" ? AMBER : GREEN_DARK));
+    doc.text(card.main, x + 4, y + 14);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text(card.note, x + 4, y + 19);
+  });
+  y += 30;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(...INK);
+  const summaryLines = doc.splitTextToSize(interpretation(summary), contentWidth);
+  doc.text(summaryLines, MARGIN, y);
+  y += summaryLines.length * 5 - 2;
+
+  const tableBase = {
+    margin: { left: MARGIN, right: MARGIN, top: 18, bottom: 16 },
+    theme: "grid" as const,
+    styles: { font: "helvetica", fontSize: 9, cellPadding: 2.2, textColor: INK, lineColor: LINE, lineWidth: 0.2, valign: "middle" as const },
+    headStyles: { fillColor: GREEN, textColor: [255, 255, 255] as Rgb, fontStyle: "bold" as const },
+    alternateRowStyles: { fillColor: [248, 251, 249] as Rgb },
+  };
+  const tableEnd = () => (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y;
+
+  // ---------- 2. Disease breakdown ----------
+  section("2. Disease breakdown");
+  autoTable(doc, {
+    ...tableBase,
+    startY: y,
+    head: [["Result", "Scans", "% of total", "Avg. confidence", "Pathogen", "Market advice"]],
+    body: summary.breakdown.length
+      ? summary.breakdown.map(([name, group]) => {
+        const guide = scanGuidance(group.key);
+        const avg = group.confidences.length ? `${(group.confidences.reduce((s, c) => s + c, 0) / group.confidences.length).toFixed(1)}%` : "N/A";
+        return [name, String(group.count), percentOf(group.count, summary.total), avg, guide?.pathogen_name || "-", guide?.selling_recommendation || "Inspect by hand"];
+      })
+      : [["No records", "0", "0.0%", "N/A", "-", "-"]],
+    columnStyles: { 0: { fontStyle: "bold", cellWidth: 45 }, 1: { halign: "center", cellWidth: 20 }, 2: { halign: "center", cellWidth: 25 }, 3: { halign: "center", cellWidth: 32 }, 4: { fontStyle: "italic" } },
+  });
+  y = tableEnd();
+
+  // ---------- 3. Recommended actions ----------
+  const detected = summary.breakdown.filter(([, group]) => KNOWN_DISEASES.includes(group.key));
+  if (detected.length) {
+    section("3. Recommended actions");
+    autoTable(doc, {
+      ...tableBase,
+      startY: y,
+      head: [["Disease", "What to look for", "Recommended actions"]],
+      body: detected.map(([name, group]) => {
+        const guide = scanGuidance(group.key);
+        return [name, guide?.disease_description || "-", (guide?.treatment_recommendations || []).map((item) => `- ${item}`).join("\n")];
+      }),
+      rowPageBreak: "avoid",
+      columnStyles: { 0: { fontStyle: "bold", cellWidth: 40 }, 1: { cellWidth: 80 } },
+    });
+    y = tableEnd();
+  }
+
+  // ---------- 4. Scan records ----------
+  section(`${detected.length ? "4" : "3"}. Scan records`);
+  const sorted = [...records].sort((a, b) => (timestamp(b) ?? 0) - (timestamp(a) ?? 0));
+  autoTable(doc, {
+    ...tableBase,
+    startY: y,
+    styles: { ...tableBase.styles, fontSize: 8, cellPadding: 1.8 },
+    head: [["#", "Date & time", "Result", "Confidence", "Location", "Temp.", "Weather", "Humidity", "Soil moisture"]],
+    body: sorted.length
+      ? sorted.map((row, index) => {
+        const time = timestamp(row);
+        const score = confidence(row);
+        return [
+          String(index + 1),
+          time === null ? "Not recorded" : manilaDate(time),
+          resultName(row),
+          score === null ? "N/A" : `${score.toFixed(1)}%`,
+          value(row, "location", "farm_location") || "-",
+          withUnit(value(row, "temperature", "temp"), "°C") || "-",
+          value(row, "weather_condition", "weather") || "-",
+          withUnit(value(row, "humidity", "humidity_percent"), "%") || "-",
+          value(row, "soil_moisture", "soil_value") || "-",
+        ];
+      })
+      : [["-", "No saved scans", "", "", "", "", "", "", ""]],
+    columnStyles: { 0: { halign: "center", cellWidth: 10 }, 1: { cellWidth: 38 }, 2: { fontStyle: "bold", cellWidth: 34 }, 3: { halign: "center", cellWidth: 22 }, 5: { halign: "center", cellWidth: 18 }, 7: { halign: "center", cellWidth: 20 }, 8: { halign: "center", cellWidth: 24 } },
+    didParseCell: (data) => {
+      if (data.section !== "body" || data.column.index !== 2) return;
+      const text = String(data.cell.raw ?? "");
+      if (text === "Healthy") data.cell.styles.textColor = GREEN;
+      else if (KNOWN_DISEASES.includes(text.toLowerCase())) data.cell.styles.textColor = AMBER;
+    },
+  });
+
+  // ---------- Footer on every page ----------
+  const pages = doc.getNumberOfPages();
+  for (let page = 1; page <= pages; page++) {
+    doc.setPage(page);
+    doc.setDrawColor(...LINE);
+    doc.setLineWidth(0.2);
+    doc.line(MARGIN, pageHeight - 11, pageWidth - MARGIN, pageHeight - 11);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text(`GreenGuard AI  |  ${options.title}  |  One accepted AI scan is counted as one lettuce.`, MARGIN, pageHeight - 6);
+    doc.text(`Page ${page} of ${pages}`, pageWidth - MARGIN, pageHeight - 6, { align: "right" });
+  }
+
+  doc.save(options.filename.endsWith(".pdf") ? options.filename : `${options.filename}.pdf`);
 }
